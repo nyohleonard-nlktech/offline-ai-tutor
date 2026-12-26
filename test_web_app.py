@@ -1,4 +1,4 @@
-"""HTTP smoke tests for Neo's local Flask application."""
+"""HTTP smoke tests for Nyoh's local Flask application."""
 import os
 import sys
 import tempfile
@@ -10,7 +10,7 @@ fake_llama = types.ModuleType("llama_cpp")
 fake_llama.Llama = object
 sys.modules.setdefault("llama_cpp", fake_llama)
 
-import app as neo_app
+import app as nyoh_app
 from storage import Storage
 from memory import MemoryManager
 from rag import RAGEngine
@@ -18,9 +18,9 @@ from rag import RAGEngine
 
 class FakeTutor:
     def chat(self, student_id, session_id, message, **kwargs):
-        neo_app.memory.record_user_message(session_id, student_id, message)
+        nyoh_app.memory.record_user_message(session_id, student_id, message)
         reply = "Local test response: " + message
-        neo_app.memory.record_assistant_message(session_id, student_id, reply)
+        nyoh_app.memory.record_assistant_message(session_id, student_id, reply)
         return reply
 
 
@@ -31,24 +31,24 @@ class WebAppTests(unittest.TestCase):
         os.chdir(self.tmp.name)
         self.storage = Storage(os.path.join(self.tmp.name, "test.db"))
         self.rag = RAGEngine(db_path=self.storage.db_path)
-        neo_app.storage = self.storage
-        neo_app.rag = self.rag
-        neo_app.memory = MemoryManager(storage=self.storage, rag_engine=self.rag)
-        neo_app._tutor = FakeTutor()
-        neo_app._model_error = None
-        neo_app.app.config.update(TESTING=True)
-        self.client = neo_app.app.test_client()
+        nyoh_app.storage = self.storage
+        nyoh_app.rag = self.rag
+        nyoh_app.memory = MemoryManager(storage=self.storage, rag_engine=self.rag)
+        nyoh_app._tutor = FakeTutor()
+        nyoh_app._model_error = None
+        nyoh_app.app.config.update(TESTING=True)
+        self.client = nyoh_app.app.test_client()
         self.student = self.client.get("/api/bootstrap?name=Test%20Learner").get_json()["student"]
 
     def tearDown(self):
-        neo_app._tutor = None
+        nyoh_app._tutor = None
         os.chdir(self.old_cwd)
         self.tmp.cleanup()
 
     def test_home_page_renders(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Neo", response.data)
+        self.assertIn(b"Nyoh", response.data)
 
     def test_bootstrap_creates_profile_and_curriculum(self):
         response = self.client.get("/api/bootstrap?name=Test%20Learner")

@@ -1,4 +1,4 @@
-"""Neo local-first learning studio — Flask API."""
+"""Nyoh local-first learning studio — Flask API."""
 import os, threading, uuid
 from io import BytesIO
 from flask import Flask, jsonify, request, render_template, send_file
@@ -106,7 +106,7 @@ def chat():
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
     except Exception:
         app.logger.exception("Tutor failed")
-        return error("Neo could not complete that response. Check the model and local dependencies, then retry.",500,"TUTOR_ERROR")
+        return error("Nyoh could not complete that response. Check the model and local dependencies, then retry.",500,"TUTOR_ERROR")
 
 @app.put("/api/profile")
 def update_profile():
@@ -202,7 +202,7 @@ def export_summary(doc_id):
             else: story.append(Paragraph(escape(line),styles["BodyText"]))
             story.append(Spacer(1,5))
         doc.build(story); buf.seek(0)
-        return send_file(buf,mimetype="application/pdf",as_attachment=True,download_name="neo-study-guide.pdf")
+        return send_file(buf,mimetype="application/pdf",as_attachment=True,download_name="nyoh-study-guide.pdf")
     except ImportError:return error("Install reportlab to export PDF study guides.")
     except Exception:
         app.logger.exception("PDF export failed")

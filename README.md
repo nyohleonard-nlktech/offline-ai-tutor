@@ -2,7 +2,7 @@
   <img src="https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1800&q=85" alt="A calm, focused study desk with books and notes" width="100%" />
   <br><br>
   <img src="https://img.shields.io/badge/LOCAL--FIRST-AI%20LEARNING-c5f36b?style=for-the-badge&labelColor=17200f" />
-  <h1>Neo — Offline AI Learning Studio</h1>
+  <h1>Nyoh — Offline AI Learning Studio</h1>
   <p><strong>Your curiosity. Room to grow.</strong></p>
   <p>A private, personalised AI learning companion that runs on your own computer — with local chat, learner memory, a searchable PDF study library, and downloadable study guides.</p>
   <p>
@@ -19,9 +19,9 @@
 
 ## ✦ The idea
 
-Most AI study assistants depend on cloud accounts, hosted models, and a permanent internet connection. Neo explores another path: **a personal learning environment where the model, learner memory, conversation history, and study materials can live on the learner's own computer.**
+Most AI study assistants depend on cloud accounts, hosted models, and a permanent internet connection. Nyoh explores another path: **a personal learning environment where the model, learner memory, conversation history, and study materials can live on the learner's own computer.**
 
-Neo began as a Python command-line tutor powered by a local Qwen model. It is evolving into a browser-based learning studio while preserving the original local inference engine and SQLite learning data.
+Nyoh began as a Python command-line tutor powered by a local Qwen model. It is evolving into a browser-based learning studio while preserving the original local inference engine and SQLite learning data.
 
 The ambition is simple: make high-quality, adaptive learning more accessible — including for learners with unreliable or expensive internet access.
 
@@ -88,10 +88,10 @@ The ambition is simple: make high-quality, adaptive learning more accessible —
 Bring a document into your study space and use it as a learning resource.
 
 1. Upload a PDF from your computer.
-2. Neo extracts its selectable text locally.
+2. Nyoh extracts its selectable text locally.
 3. The text is divided into overlapping passages and indexed in SQLite.
 4. Select the document and ask a question.
-5. Neo retrieves relevant passages and adds them to the local model's prompt.
+5. Nyoh retrieves relevant passages and adds them to the local model's prompt.
 6. Ask for explanations, examples, revision questions or a study guide.
 7. Download the generated study guide as a PDF.
 
@@ -103,7 +103,7 @@ Bring a document into your study space and use it as a learning resource.
 
 ```mermaid
 flowchart TD
-    A[Browser: Neo Learning Studio] --> B[Local Flask API]
+    A[Browser: Nyoh Learning Studio] --> B[Local Flask API]
     B --> C[Local Tutor Engine]
     C --> D[Qwen 2.5 3B GGUF]
     C --> E[Memory Manager]
@@ -202,7 +202,7 @@ python app.py
 
 Open **http://127.0.0.1:5000** in your browser.
 
-The first chat request loads the local model and may take a little time. Keep the terminal window open while using Neo.
+The first chat request loads the local model and may take a little time. Keep the terminal window open while using Nyoh.
 
 ### Original terminal mode
 
@@ -223,9 +223,9 @@ python cli.py
 
 No cloud LLM API is required for the core tutoring workflow. Initial package installation and model acquisition require internet access; after setup, the local learning workflow is designed to run offline.
 
-## 🧑🏽‍💻 Meet Neo's creator
+## 🧑🏽‍💻 Meet Nyoh's creator
 
-Neo is created by **Nyoh Leonard**, a computer engineering student and independent developer from Cameroon, interested in AI, machine learning, backend systems and practical technology for education.
+Nyoh is created by **Nyoh Leonard**, a computer engineering student and independent developer from Cameroon, interested in AI, machine learning, backend systems and practical technology for education.
 
 The project is an exploration of what private, accessible and personalised AI learning can look like when the learner owns the environment.
 
