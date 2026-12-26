@@ -33,15 +33,19 @@ class VoiceService:
                 "available": bool(self._piper_executable and path.is_file() and Path(str(path) + ".json").is_file()),
                 "name": path.stem if path.is_file() else ("Male voice" if gender == "male" else "Female voice"),
             }
+        model_files = self._whisper_path.is_dir() and any((self._whisper_path / name).is_file() for name in ("model.bin", "config.json"))
+        engine_installed = importlib.util.find_spec("faster_whisper") is not None
         return {
-            "transcription_ready": self._whisper_path.is_dir() and importlib.util.find_spec("faster_whisper") is not None,
+            "transcription_ready": bool(model_files and engine_installed),
+            "transcription_model_present": bool(model_files),
+            "transcription_engine_installed": engine_installed,
             "transcription_model": str(self._whisper_path),
             "piper_available": bool(self._piper_executable),
             "voices": voices,
         }
 
     def transcribe(self, audio_path):
-        if not self._whisper_path.is_dir():
+        if not self._whisper_path.is_dir() or not any((self._whisper_path / name).is_file() for name in ("model.bin", "config.json")):
             raise VoiceUnavailableError(
                 "Local Whisper model not found. Install faster-whisper and place a downloaded "
                 "CTranslate2 model in models/whisper-base, or set NYOH_WHISPER_MODEL_PATH."
