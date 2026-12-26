@@ -32,10 +32,10 @@ class LocalTutor:
         )
         print("Tutor model ready.")
 
-    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400) -> str:
+    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400, source_doc: Optional[str] = None) -> str:
         """Non-streaming response generator with memory recording."""
         # 1. Assemble messages with long-term, mid-term, and short-term memory
-        messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message)
+        messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message, source_doc=source_doc)
 
         # 2. Record the user message into memory
         self.memory.record_user_message(session_id, student_id, user_message)
@@ -76,3 +76,15 @@ class LocalTutor:
         # Record assistant reply once stream completes
         complete_text = "".join(full_reply)
         self.memory.record_assistant_message(session_id, student_id, complete_text)
+
+    def generate_text(self, prompt: str, temperature: float = 0.2, max_tokens: int = 1200) -> str:
+        """Run a one-off local generation without adding it to a chat history."""
+        response = self.llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": "You are Nyoh, an accurate study assistant. Use only the supplied source material when asked to summarise it. Be clear, structured, and do not invent facts."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        return response["choices"][0]["message"]["content"].strip()
