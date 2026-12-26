@@ -64,7 +64,7 @@ def bootstrap():
     return jsonify({"student":student,"sessions":sessions,"topics":topics,"counts":counts,
         "model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,
         "model_error":_model_error,"model_path":DEFAULT_MODEL_PATH,"rag_chunks":rag.get_chunk_count(),
-        "documents":rag.list_documents(),"resource_files":[f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
+        "documents":rag.list_documents(s["id"]),"resource_files":[f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
 
 @app.post("/api/sessions")
 def create_session():
@@ -144,7 +144,7 @@ def upload_pdf():
         f.save(path)
         with open(path,"rb") as stream:
             if stream.read(5)!=b"%PDF-":raise ValueError("This file does not appear to be a valid PDF.")
-        doc=rag.add_pdf(path,filename)
+        doc=rag.add_pdf(path,filename,student_id=s["id"])
         if doc.get("stored_name") != stored and os.path.exists(path): os.remove(path)
         return jsonify({"document":doc,"documents":rag.list_documents()}),201
     except ValueError as exc:
@@ -159,7 +159,7 @@ def upload_pdf():
 def delete_pdf(doc_id):
     d=request.get_json(silent=True) or {}
     if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
-    if not rag.delete_document(doc_id):return error("Document not found.",404)
+    if not rag.delete_document(doc_id,student_id=s["id"]):return error("Document not found.",404)
     return jsonify({"deleted":True,"documents":rag.list_documents()})
 
 @app.post("/api/library/<int:doc_id>/summary")
@@ -184,8 +184,10 @@ def summarize_pdf(doc_id):
 @app.post("/api/library/<int:doc_id>/export")
 def export_summary(doc_id):
     d=request.get_json(silent=True) or {}
-    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
-    title=str(d.get("title","Study guide"))[:120]
+    s=student_for(d.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
+    if not rag.get_document(doc_id,student_id=s["id"]):return error("Document not found.",404)
+    title=str(d.get("title","Study guide"))[:120
     summary=str(d.get("summary",""))
     if not summary:return error("Generate a summary before exporting.")
     try:
