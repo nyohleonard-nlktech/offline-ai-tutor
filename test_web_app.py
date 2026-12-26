@@ -45,6 +45,19 @@ class WebAppTests(unittest.TestCase):
         os.chdir(self.old_cwd)
         self.tmp.cleanup()
 
+    def test_voice_status_endpoint_is_available_without_loading_models(self):
+        response = self.client.get("/api/voice/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("voices", response.get_json())
+
+    def test_transcription_requires_audio_file(self):
+        response = self.client.post("/api/voice/transcribe", data={})
+        self.assertEqual(response.status_code, 400)
+
+    def test_speech_output_rejects_invalid_voice(self):
+        response = self.client.post("/api/voice/speak", json={"text": "Hello Nyoh", "voice": "robot"})
+        self.assertEqual(response.status_code, 400)
+
     def test_home_page_renders(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
