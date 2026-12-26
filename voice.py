@@ -4,6 +4,7 @@ Models are never downloaded automatically. Configure a faster-whisper model
 folder and Piper voice model files on disk before using these endpoints.
 """
 import os
+import importlib.util
 import shutil
 import subprocess
 import tempfile
@@ -33,7 +34,7 @@ class VoiceService:
                 "name": path.stem if path.is_file() else ("Male voice" if gender == "male" else "Female voice"),
             }
         return {
-            "transcription_ready": self._whisper_path.is_dir(),
+            "transcription_ready": self._whisper_path.is_dir() and importlib.util.find_spec("faster_whisper") is not None,
             "transcription_model": str(self._whisper_path),
             "piper_available": bool(self._piper_executable),
             "voices": voices,
