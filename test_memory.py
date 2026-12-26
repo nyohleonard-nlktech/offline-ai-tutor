@@ -67,6 +67,21 @@ class TestTutorMemory(unittest.TestCase):
         self.assertIn("loops", card)
         self.assertIn("Confuses 0-indexing in range()", card)
 
+    def test_structured_profile_preferences_are_injected_into_prompt(self):
+        student = self.storage.get_or_create_student("Learner")
+        self.storage.update_student_notes(
+            student["id"],
+            field_of_study="Computer Engineering",
+            learning_goals="Understand machine learning",
+            preferred_language="French",
+            explanation_level="detailed",
+        )
+        card = self.memory.get_long_term_card(student["id"])
+        self.assertIn("Computer Engineering", card)
+        self.assertIn("Understand machine learning", card)
+        self.assertIn("Reply in French", card)
+        self.assertIn("rigorous, detailed, step-by-step", card)
+
     def test_mid_term_card_generation(self):
         student = self.storage.get_or_create_student("Alex", "Year 1")
         session_id = self.storage.start_session(student["id"], active_topic="functions")
