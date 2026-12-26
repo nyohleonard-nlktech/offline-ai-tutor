@@ -55,9 +55,10 @@ def home(): return render_template("index.html")
 @app.get("/api/bootstrap")
 def bootstrap():
     name=request.args.get("name","").strip()
-    if not name: return error("Enter your learner name.")
     if len(name)>60: return error("Name must be 60 characters or fewer.")
-    student=storage.get_or_create_student(name)
+    student=storage.get_or_create_student(name) if name else storage.get_default_student()
+    if student is None:
+        return jsonify({"needs_setup":True,"model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,"model_error":_model_error,"model_path":DEFAULT_MODEL_PATH})
     sessions=storage.get_student_sessions(student["id"])
     topics=storage.get_topic_mastery(student["id"])
     counts={s:sum(1 for t in topics if t["status"]==s) for s in ("mastered","learning","not_started")}
@@ -86,6 +87,55 @@ def delete_session(sid):
     if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
     storage.delete_session(sid)
     return jsonify({"deleted":True,"sessions":storage.get_student_sessions(s["id"])})
+
+
+@app.post("/api/sessions/<int:sid>/summary")
+def summarize_session(sid):
+    d=request.get_json(silent=True) or {}
+    s=student_for(d.get("student_id"))
+    if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
+    messages=storage.get_all_session_messages(sid)
+    if not any(m["role"]=="user" for m in messages):return error("This conversation is empty.")
+    transcript="\n\n".join(("LEARNER" if m["role"]=="user" else "NYOH")+": "+m["content"] for m in messages)
+    prompt=("Create a polished learning summary. Use Markdown headings: Overview, Concepts Explained, Important Definitions, Examples or Code Discussed, Key Takeaways, Open Questions and Suggested Next Steps. Preserve technical accuracy. Do not invent details.\n\nCONVERSATION:\n"+transcript[:18000])
+    try:
+        summary=get_tutor().generate_text(prompt,max_tokens=1400)
+        return jsonify({"title":"Conversation summary","summary":summary})
+    except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
+    except Exception:
+        app.logger.exception("Conversation summary failed")
+        return error("Could not generate this conversation summary. Check the local model.",500)
+
+@app.post("/api/sessions/<int:sid>/summary/export")
+def export_session_summary(sid):
+    d=request.get_json(silent=True) or {}
+    s=student_for(d.get("student_id"))
+    if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
+    title=str(d.get("title","Nyoh conversation summary"))[:120]
+    summary=str(d.get("summary","")).strip()
+    if not summary:return error("Generate a summary before exporting.")
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
+        from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
+        from reportlab.lib import colors
+        from xml.sax.saxutils import escape
+        buf=BytesIO(); doc=SimpleDocTemplate(buf,pagesize=A4,rightMargin=52,leftMargin=52,topMargin=54,bottomMargin=48)
+        styles=getSampleStyleSheet(); styles["Title"].textColor=colors.HexColor("#20251f")
+        story=[Paragraph("NYOH | LEARNING NOTES",ParagraphStyle("Kicker",parent=styles["Normal"],fontSize=8,textColor=colors.HexColor("#68745e"),spaceAfter=10)),Paragraph(escape(title),styles["Title"]),Spacer(1,18)]
+        for block in summary.split("\n"):
+            line=block.strip()
+            if not line: story.append(Spacer(1,6)); continue
+            if line.startswith("#"): story.append(Paragraph(escape(line.lstrip("# ")),styles["Heading2"]))
+            elif line.startswith(("- ","* ")): story.append(Paragraph("- "+escape(line[2:]),styles["BodyText"]))
+            else: story.append(Paragraph(escape(line),styles["BodyText"]))
+            story.append(Spacer(1,5))
+        doc.build(story); buf.seek(0)
+        return send_file(buf,mimetype="application/pdf",as_attachment=True,download_name="nyoh-conversation-summary.pdf")
+    except ImportError:return error("Install reportlab to export PDF summaries.")
+    except Exception:
+        app.logger.exception("Conversation summary export failed")
+        return error("Could not create the PDF summary.",500)
 
 @app.post("/api/chat")
 def chat():
