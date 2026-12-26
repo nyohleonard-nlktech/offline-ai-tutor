@@ -13,7 +13,7 @@ DEFAULT_MODEL_PATH = os.path.join("models", "qwen2.5-3b-instruct-q4_k_m.gguf")
 
 
 class LocalTutor:
-    def __init__(self, model_path: str = DEFAULT_MODEL_PATH, n_ctx: int = 4096, memory_manager: Optional[MemoryManager] = None):
+    def __init__(self, model_path: str = DEFAULT_MODEL_PATH, n_ctx: int = 8192, memory_manager: Optional[MemoryManager] = None):
         self.model_path = model_path
         self.n_ctx = n_ctx
         self.memory = memory_manager or MemoryManager()
