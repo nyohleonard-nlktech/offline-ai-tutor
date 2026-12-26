@@ -32,10 +32,10 @@ class LocalTutor:
         )
         print("Tutor model ready.")
 
-    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400, source_doc: Optional[str] = None) -> str:
+    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400, source_doc: Optional[str] = None, document_id: Optional[int] = None) -> str:
         """Non-streaming response generator with memory recording."""
         # 1. Assemble messages with long-term, mid-term, and short-term memory
-        messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message, source_doc=source_doc)
+        messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message, source_doc=source_doc, document_id=document_id)
 
         # 2. Record the user message into memory
         self.memory.record_user_message(session_id, student_id, user_message)
