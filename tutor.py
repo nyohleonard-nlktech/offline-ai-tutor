@@ -82,7 +82,7 @@ class LocalTutor:
         """Run a one-off local generation without adding it to a chat history."""
         response = self.llm.create_chat_completion(
             messages=[
-                {"role": "system", "content": NYOH_IDENTITY_GUARD + "\\n\\n" + BASE_SYSTEM_PROMPT},
+                {"role": "system", "content": NYOH_IDENTITY_GUARD + "\n\n" + BASE_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
             temperature=temperature,
