@@ -111,6 +111,31 @@ class WebAppTests(unittest.TestCase):
         })
         self.assertEqual(empty.status_code, 400)
 
+    def test_chat_rejects_unknown_specialist_mode(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        response = self.client.post("/api/chat", json={"student_id": self.student["id"], "session_id": sid, "message": "Explain", "mode": "made_up"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Unknown specialist mode", response.get_json()["error"])
+
+    def test_chat_accepts_known_specialist_mode(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        response = self.client.post("/api/chat", json={"student_id": self.student["id"], "session_id": sid, "message": "Explain", "mode": "hardware_engineer"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["mode"], "hardware_engineer")
+
+    def test_specialist_mode_is_saved_per_conversation(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        saved = self.client.put(f"/api/sessions/{sid}/mode", json={"student_id": self.student["id"], "mode": "ai_engineer"})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.get_json()["session"]["specialist_mode"], "ai_engineer")
+        loaded = self.client.get(f"/api/sessions/{sid}?student_id={self.student['id']}")
+        self.assertEqual(loaded.get_json()["session"]["specialist_mode"], "ai_engineer")
+
+    def test_specialist_mode_update_checks_session_ownership(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        denied = self.client.put(f"/api/sessions/{sid}/mode", json={"student_id": 999, "mode": "researcher"})
+        self.assertEqual(denied.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

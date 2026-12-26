@@ -7,6 +7,7 @@ from storage import Storage, CURRICULUM_TOPICS
 from memory import MemoryManager
 from tutor import LocalTutor, DEFAULT_MODEL_PATH
 from rag import RAGEngine, extract_pdf_text, UPLOAD_DIR
+from specialist_modes import SPECIALIST_MODES, mode_names
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024
@@ -65,7 +66,7 @@ def bootstrap():
     return jsonify({"student":student,"sessions":sessions,"topics":topics,"counts":counts,
         "model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,
         "model_error":_model_error,"model_path":DEFAULT_MODEL_PATH,"rag_chunks":rag.get_chunk_count(),
-        "documents":rag.list_documents(),"resource_files":[f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
+        "documents":rag.list_documents(),"specialist_modes":mode_names(),"resource_files":[f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
 
 @app.post("/api/sessions")
 def create_session():
@@ -80,6 +81,16 @@ def get_session(sid):
     s=owned_session(sid,student_id) if student_id else None
     if not s:return error("Conversation not found.",404)
     return jsonify({"session":s,"messages":storage.get_all_session_messages(sid)})
+
+@app.put("/api/sessions/<int:sid>/mode")
+def update_session_mode(sid):
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    mode=str(d.get("mode",""))
+    if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
+    if mode not in SPECIALIST_MODES:return error("Unknown specialist mode.")
+    storage.update_session(sid,specialist_mode=mode)
+    return jsonify({"session":storage.get_session(sid),"mode":mode})
+
 
 @app.delete("/api/sessions/<int:sid>")
 def delete_session(sid):
@@ -145,14 +156,17 @@ def chat():
     if not msg:return error("Write a message first.")
     if len(msg)>12000:return error("Message must be under 12,000 characters.")
     if not sid or not owned_session(sid,s["id"]):return error("Choose a conversation first.",404)
+    mode=str(d.get("mode","professor"))
+    if mode not in SPECIALIST_MODES:return error("Unknown specialist mode.")
     doc_id=d.get("document_id")
     if doc_id is not None:
         try: doc_id=int(doc_id)
         except (TypeError,ValueError):return error("Invalid selected document.")
         if not any(int(x["id"])==doc_id for x in rag.list_documents()):return error("Selected document not found.",404)
     try:
-        reply=get_tutor().chat(s["id"],int(sid),msg,document_id=doc_id)
-        return jsonify({"reply":reply,"session":storage.get_session(int(sid))})
+        storage.update_session(int(sid),specialist_mode=mode)
+        reply=get_tutor().chat(s["id"],int(sid),msg,document_id=doc_id,mode=mode)
+        return jsonify({"reply":reply,"mode":mode,"session":storage.get_session(int(sid))})
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
     except Exception:
         app.logger.exception("Tutor failed")

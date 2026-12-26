@@ -106,6 +106,10 @@ class Storage:
                     FOREIGN KEY (student_id) REFERENCES students(id)
                 )
             """)
+            session_columns = {row["name"] for row in cursor.execute("PRAGMA table_info(sessions)")}
+            if "specialist_mode" not in session_columns:
+                cursor.execute("ALTER TABLE sessions ADD COLUMN specialist_mode TEXT NOT NULL DEFAULT 'professor'")
+
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -222,10 +226,11 @@ class Storage:
             return dict(row) if row else None
 
     def update_session(self, session_id: int, active_topic: Optional[str] = None,
-                       active_problem: Optional[str] = None, summary: Optional[str] = None):
+                       active_problem: Optional[str] = None, summary: Optional[str] = None,
+                       specialist_mode: Optional[str] = None):
         fields, values = [], []
         for column, value in (("active_topic", active_topic), ("active_problem", active_problem),
-                              ("session_summary", summary)):
+                              ("session_summary", summary), ("specialist_mode", specialist_mode)):
             if value is not None:
                 fields.append(f"{column} = ?")
                 values.append(value)
