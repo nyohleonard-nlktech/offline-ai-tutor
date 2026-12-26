@@ -58,7 +58,7 @@ def bootstrap():
     if len(name)>60: return error("Name must be 60 characters or fewer.")
     student=storage.get_or_create_student(name) if name else storage.get_default_student()
     if student is None:
-        student=storage.get_or_create_student("Learner")
+        return jsonify({"needs_setup":True,"model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,"model_error":_model_error,"model_path":DEFAULT_MODEL_PATH})
     sessions=storage.get_student_sessions(student["id"])
     topics=storage.get_topic_mastery(student["id"])
     counts={s:sum(1 for t in topics if t["status"]==s) for s in ("mastered","learning","not_started")}
