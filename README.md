@@ -100,7 +100,7 @@ The interface includes:
 **Preview note:** the image below is an illustrative workspace photograph, not a screenshot of the application. Replace it with a real screenshot after running the app.
 
 <div align="center">
-<img src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=80" alt="Illustrative study workspace" width="85%" />
+<img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1400&q=85" alt="Students collaborating in a learning environment" width="85%" />
 </div>
 
 ## ⚙️ How it works
