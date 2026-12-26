@@ -148,8 +148,12 @@ class MemoryManager:
         struggles = [f'{m["topic_key"]}: {m["struggle_notes"]}' for m in mastery if m["struggle_notes"]]
         lines = [
             "# LEARNER PROFILE",
-            f'- Learner: {student["name"]} ({student["year_level"]})',
+            f'- Learner: {student.get("name") or "Learner"} ({student.get("year_level") or "Not specified"})',
+            f'- Field of study: {student.get("field_of_study", "") or "Not specified"}',
             f'- Interests: {student.get("interests", "") or "Not specified"}',
+            f'- Learning goals: {student.get("learning_goals", "") or "Not specified"}',
+            f'- Preferred response language: {student.get("preferred_language", "English") or "English"}',
+            f'- Explanation depth: {student.get("explanation_level", "balanced") or "balanced"}',
             f'- Mastered: {", ".join(mastered) if mastered else "No topics marked mastered yet"}',
             f'- Currently learning: {", ".join(learning) if learning else "Not specified"}',
         ]
@@ -157,6 +161,16 @@ class MemoryManager:
             lines.append("- Known difficulties: " + "; ".join(struggles[:4]))
         if student.get("general_notes"):
             lines.append("- Learner notes: " + student["general_notes"])
+        if student.get("preferred_language"):
+            lines.append("- Response language instruction: Reply in " + student["preferred_language"] + " unless the learner asks otherwise.")
+        depth = student.get("explanation_level", "balanced")
+        depth_guidance = {
+            "simple": "Start with accessible intuition and build technical depth gradually.",
+            "balanced": "Balance intuition, technical precision and useful worked examples.",
+            "detailed": "Give rigorous, detailed, step-by-step explanations and derivations when relevant.",
+        }.get(depth, "")
+        if depth_guidance:
+            lines.append("- Explanation depth instruction: " + depth_guidance)
         if student.get("teaching_preferences"):
             lines.append(
                 "# LEARNER TEACHING PREFERENCES\n"

@@ -133,6 +133,52 @@ class WebAppTests(unittest.TestCase):
         response = self.client.get(f"/api/sessions/{sid}?student_id={other['id']}")
         self.assertEqual(response.status_code, 404)
 
+    def test_bootstrap_creates_neutral_profile_without_name(self):
+        empty_storage = Storage(os.path.join(self.tmp.name, "empty.db"))
+        nyoh_app.storage = empty_storage
+        nyoh_app.memory = MemoryManager(storage=empty_storage)
+        response = self.client.get("/api/bootstrap")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["student"]["name"], "Learner")
+
+    def test_profile_saves_structured_learning_context(self):
+        response = self.client.put("/api/profile", json={
+            "student_id": self.student["id"], "name": "", "year_level": "Year 2",
+            "field_of_study": "Computer Engineering", "learning_goals": "Learn machine learning",
+            "preferred_language": "English", "explanation_level": "detailed",
+            "interests": "AI", "general_notes": "Current learner context",
+            "teaching_preferences": "Use worked examples"
+        })
+        self.assertEqual(response.status_code, 200)
+        profile = response.get_json()["student"]
+        self.assertEqual(profile["name"], self.student["name"])
+        self.assertEqual(profile["field_of_study"], "Computer Engineering")
+        self.assertEqual(profile["learning_goals"], "Learn machine learning")
+        self.assertEqual(profile["explanation_level"], "detailed")
+
+    def test_bootstrap_creates_neutral_profile_without_name(self):
+        empty_storage = Storage(os.path.join(self.tmp.name, "empty.db"))
+        nyoh_app.storage = empty_storage
+        nyoh_app.memory = MemoryManager(storage=empty_storage)
+        response = self.client.get("/api/bootstrap")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["student"]["name"], "Learner")
+
+    def test_profile_saves_structured_learning_context(self):
+        response = self.client.put("/api/profile", json={
+            "student_id": self.student["id"], "name": "", "year_level": "Year 2",
+            "field_of_study": "Computer Engineering", "learning_goals": "Learn machine learning",
+            "preferred_language": "English", "explanation_level": "detailed",
+            "interests": "AI", "general_notes": "Current learner context",
+            "teaching_preferences": "Use worked examples"
+        })
+        self.assertEqual(response.status_code, 200)
+        profile = response.get_json()["student"]
+        self.assertEqual(profile["name"], self.student["name"])
+        self.assertEqual(profile["field_of_study"], "Computer Engineering")
+        self.assertEqual(profile["learning_goals"], "Learn machine learning")
+        self.assertEqual(profile["explanation_level"], "detailed")
+
     def test_preferences_and_topic_progress_persist(self):
         saved = self.client.put("/api/profile", json={
             "student_id": self.student["id"], "interests": "AI",

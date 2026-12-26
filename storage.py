@@ -67,6 +67,14 @@ class Storage:
             columns = {row["name"] for row in cursor.execute("PRAGMA table_info(students)")}
             if "teaching_preferences" not in columns:
                 cursor.execute("ALTER TABLE students ADD COLUMN teaching_preferences TEXT DEFAULT ''")
+            for column, definition in (
+                ("field_of_study", "TEXT DEFAULT ''"),
+                ("learning_goals", "TEXT DEFAULT ''"),
+                ("preferred_language", "TEXT DEFAULT 'English'"),
+                ("explanation_level", "TEXT DEFAULT 'balanced'"),
+            ):
+                if column not in columns:
+                    cursor.execute(f"ALTER TABLE students ADD COLUMN {column} {definition}")
 
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS curriculum_topics (
@@ -155,18 +163,25 @@ class Storage:
             row = conn.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
             return dict(row) if row else None
 
-    def update_student_notes(self, student_id: int, general_notes: Optional[str] = None,
-                             interests: Optional[str] = None,
-                             teaching_preferences: Optional[str] = None):
+    def update_student_notes(self, student_id: int, general_notes=None, interests=None,
+                             teaching_preferences=None, field_of_study=None,
+                             learning_goals=None, preferred_language=None,
+                             explanation_level=None, year_level=None, name=None):
+        """Update only supplied learner profile fields; blank display names are ignored."""
         fields, values = [], []
         for column, value in (
-            ("general_notes", general_notes),
-            ("interests", interests),
+            ("general_notes", general_notes), ("interests", interests),
             ("teaching_preferences", teaching_preferences),
+            ("field_of_study", field_of_study), ("learning_goals", learning_goals),
+            ("preferred_language", preferred_language), ("explanation_level", explanation_level),
+            ("year_level", year_level),
         ):
             if value is not None:
                 fields.append(f"{column} = ?")
                 values.append(value)
+        if name is not None and name.strip():
+            fields.append("name = ?")
+            values.append(name.strip()[:60])
         if not fields:
             return
         fields.append("updated_at = CURRENT_TIMESTAMP")
