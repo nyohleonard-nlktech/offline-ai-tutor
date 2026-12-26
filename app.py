@@ -96,8 +96,8 @@ def summarize_session(sid):
     if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
     messages=storage.get_all_session_messages(sid)
     if not any(m["role"]=="user" for m in messages):return error("This conversation is empty.")
-    transcript="\\n\\n".join(("LEARNER" if m["role"]=="user" else "NYOH")+": "+m["content"] for m in messages)
-    prompt=("Create a polished learning summary. Use Markdown headings: Overview, Concepts Explained, Important Definitions, Examples or Code Discussed, Key Takeaways, Open Questions and Suggested Next Steps. Preserve technical accuracy. Do not invent details.\\n\\nCONVERSATION:\\n"+transcript[:18000])
+    transcript="\n\n".join(("LEARNER" if m["role"]=="user" else "NYOH")+": "+m["content"] for m in messages)
+    prompt=("Create a polished learning summary. Use Markdown headings: Overview, Concepts Explained, Important Definitions, Examples or Code Discussed, Key Takeaways, Open Questions and Suggested Next Steps. Preserve technical accuracy. Do not invent details.\n\nCONVERSATION:\n"+transcript[:18000])
     try:
         summary=get_tutor().generate_text(prompt,max_tokens=1400)
         return jsonify({"title":"Conversation summary","summary":summary})
@@ -123,7 +123,7 @@ def export_session_summary(sid):
         buf=BytesIO(); doc=SimpleDocTemplate(buf,pagesize=A4,rightMargin=52,leftMargin=52,topMargin=54,bottomMargin=48)
         styles=getSampleStyleSheet(); styles["Title"].textColor=colors.HexColor("#20251f")
         story=[Paragraph("NYOH | LEARNING NOTES",ParagraphStyle("Kicker",parent=styles["Normal"],fontSize=8,textColor=colors.HexColor("#68745e"),spaceAfter=10)),Paragraph(escape(title),styles["Title"]),Spacer(1,18)]
-        for block in summary.split("\\n"):
+        for block in summary.split("\n"):
             line=block.strip()
             if not line: story.append(Spacer(1,6)); continue
             if line.startswith("#"): story.append(Paragraph(escape(line.lstrip("# ")),styles["Heading2"]))
@@ -218,7 +218,7 @@ def summarize_pdf(doc_id):
     content=document_text(doc)
     if not content:return error("The PDF text could not be read.")
     try:
-        prompt=("Create a useful study guide from this source. Include: an executive overview, key concepts, "
+    prompt=("Create a polished learning summary. Use Markdown headings: Overview, Concepts Explained, Important Definitions, Examples or Code Discussed, Key Takeaways, Open Questions and Suggested Next Steps. Preserve technical accuracy. Do not invent details.\n\nCONVERSATION:\n"+transcript[:18000])
           "important definitions, step-by-step explanations where appropriate, and 5 revision questions with answers. "
           "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:12000])
         summary=get_tutor().generate_text(prompt,max_tokens=1000)
