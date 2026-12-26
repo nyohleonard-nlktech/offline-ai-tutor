@@ -62,11 +62,12 @@ class MemoryManager:
         return self.storage.get_recent_messages(session_id, limit=self.max_short_term_turns)
 
     def assemble_chat_messages(self, student_id: int, session_id: int,
-                               new_user_message: Optional[str] = None) -> List[Dict[str, str]]:
+                               new_user_message: Optional[str] = None,
+                               source_doc: Optional[str] = None) -> List[Dict[str, str]]:
         parts = [BASE_SYSTEM_PROMPT, self.get_long_term_card(student_id),
                  self.get_mid_term_card(session_id)]
         if new_user_message:
-            rag_context = self.rag.get_rag_context_prompt(new_user_message)
+            rag_context = self.rag.get_rag_context_prompt(new_user_message, source_doc=source_doc)
             if rag_context:
                 parts.append(rag_context)
         messages = [{"role": "system", "content": "\n\n".join(p for p in parts if p)}]
