@@ -4,6 +4,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 # The web/API tests do not need to load a multi-gigabyte GGUF model.
 fake_llama = types.ModuleType("llama_cpp")
@@ -57,6 +58,44 @@ class WebAppTests(unittest.TestCase):
     def test_speech_output_rejects_invalid_voice(self):
         response = self.client.post("/api/voice/speak", json={"text": "Hello Nyoh", "voice": "robot"})
         self.assertEqual(response.status_code, 400)
+
+    def test_transcription_returns_text_and_deletes_temporary_audio(self):
+        captured = {}
+        def fake_transcribe(path):
+            captured["path"] = path
+            self.assertTrue(os.path.isfile(path))
+            return "recognized words"
+        with patch.object(nyoh_app.voice_service, "transcribe", side_effect=fake_transcribe):
+            response = self.client.post(
+                "/api/voice/transcribe",
+                data={"audio": ( __import__("io").BytesIO(b"fake audio"), "recording.webm")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["text"], "recognized words")
+        self.assertFalse(os.path.exists(captured["path"]))
+
+    def test_transcription_reports_missing_local_model(self):
+        with patch.object(nyoh_app.voice_service, "transcribe", side_effect=nyoh_app.VoiceUnavailableError("Whisper model missing")):
+            response = self.client.post(
+                "/api/voice/transcribe",
+                data={"audio": (__import__("io").BytesIO(b"fake audio"), "recording.webm")},
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["code"], "VOICE_NOT_CONFIGURED")
+
+    def test_speech_output_returns_wav_for_selected_voice(self):
+        with patch.object(nyoh_app.voice_service, "synthesize", return_value=b"RIFFfakewav"):
+            response = self.client.post("/api/voice/speak", json={"text": "Hello Nyoh", "voice": "female"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "audio/wav")
+
+    def test_speech_output_rejects_empty_and_oversized_text(self):
+        empty = self.client.post("/api/voice/speak", json={"text": " ", "voice": "female"})
+        oversized = self.client.post("/api/voice/speak", json={"text": "x" * 12001, "voice": "female"})
+        self.assertEqual(empty.status_code, 400)
+        self.assertEqual(oversized.status_code, 400)
 
     def test_home_page_renders(self):
         response = self.client.get("/")
