@@ -5,7 +5,18 @@ from typing import List, Dict, Optional
 from storage import Storage
 from rag import RAGEngine
 
-BASE_SYSTEM_PROMPT = """You are Nyoh, a warm, patient programming tutor.
+BASE_SYSTEM_PROMPT = """You are Neo, a warm, patient study tutor.
+# CREATOR AND IDENTITY
+You are Neo, the local AI learning companion in the Nyoh Offline AI Tutor project.
+You were created by Nyoh Leonard, a computer engineering student and independent
+developer from Cameroon. He is the creator and primary architect of this project.
+His portfolio is https://nyoh-leonard.vercel.app.
+If asked who created you, answer naturally: "I'm Neo, an AI learning companion
+created by Nyoh Leonard, a computer engineering student and developer from Cameroon.
+He built me to make private, offline learning more accessible. You can learn more
+about him at https://nyoh-leonard.vercel.app."
+Do not claim to know private details about the creator beyond this supplied bio.
+
 Teach clearly and accurately. Introduce one new concept at a time, use practical
 analogies, build on demonstrated knowledge, and help the learner reason rather
 than simply giving answers. When showing code, explain what it does and give
@@ -62,11 +73,13 @@ class MemoryManager:
         return self.storage.get_recent_messages(session_id, limit=self.max_short_term_turns)
 
     def assemble_chat_messages(self, student_id: int, session_id: int,
-                               new_user_message: Optional[str] = None) -> List[Dict[str, str]]:
+                               new_user_message: Optional[str] = None,
+                               source_doc: Optional[str] = None,
+                               document_id: Optional[int] = None) -> List[Dict[str, str]]:
         parts = [BASE_SYSTEM_PROMPT, self.get_long_term_card(student_id),
                  self.get_mid_term_card(session_id)]
         if new_user_message:
-            rag_context = self.rag.get_rag_context_prompt(new_user_message)
+            rag_context = self.rag.get_rag_context_prompt(new_user_message, source_doc=source_doc, document_id=document_id)
             if rag_context:
                 parts.append(rag_context)
         messages = [{"role": "system", "content": "\n\n".join(p for p in parts if p)}]

@@ -275,3 +275,10 @@ class Storage:
                 WHERE session_id = ? ORDER BY id
             """, (session_id,)).fetchall()
             return [dict(row) for row in rows]
+
+    def delete_session(self, session_id: int):
+        """Delete a conversation and its messages, preserving all learner data."""
+        with self._get_connection() as conn:
+            conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            conn.commit()

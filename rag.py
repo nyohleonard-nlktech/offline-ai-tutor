@@ -1,121 +1,52 @@
+"""Offline document library and retrieval for Nyoh.
+PDF text is extracted locally, chunked, and indexed in SQLite. Retrieval uses
+keyword scoring today; this module deliberately makes no vector-embedding claim.
 """
-rag.py - Retrieval-Augmented Generation (RAG) module for Local Python Tutor.
-Extracts course content from PDF resources, indexes them into SQLite,
-and provides semantic/keyword retrieval for grounding tutor responses.
-"""
-
 import os
 import re
-import zlib
 import sqlite3
+import hashlib
 from typing import List, Dict, Any, Optional
 
 DB_NAME = "tutor_memory.db"
 RESOURCES_DIR = "resources"
+UPLOAD_DIR = "library_uploads"
+
+def extract_pdf_text(path: str) -> str:
+    """Extract text locally with pypdf; use the legacy extractor as fallback."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(path)
+        return "\n".join(page.extract_text() or "" for page in reader.pages).strip()
+    except ImportError:
+        try:
+            from rag_legacy import extract_streams_text
+            return extract_streams_text(path)
+        except Exception:
+            return ""
+    except Exception:
+        return ""
 
 def extract_streams_text(pdf_path: str) -> str:
-    """Extracts text streams from a PDF file using standard library."""
-    if not os.path.exists(pdf_path):
-        return ""
-    
-    with open(pdf_path, "rb") as f:
-        content = f.read()
-
-    extracted_chunks = []
-    idx = 0
-    total_len = len(content)
-
-    while idx < total_len:
-        start_idx = content.find(b"stream", idx)
-        if start_idx == -1:
-            break
-
-        stream_data_start = start_idx + 6
-        if stream_data_start < total_len and content[stream_data_start:stream_data_start+1] == b"\r":
-            stream_data_start += 1
-        if stream_data_start < total_len and content[stream_data_start:stream_data_start+1] == b"\n":
-            stream_data_start += 1
-
-        end_idx = content.find(b"endstream", stream_data_start)
-        if end_idx == -1:
-            break
-
-        raw_stream = content[stream_data_start:end_idx].rstrip(b"\r\n")
-        idx = end_idx + 9
-
-        # Filter out large image/binary streams
-        if len(raw_stream) > 150000:
-            continue
-
-        data = None
-        try:
-            data = zlib.decompress(raw_stream)
-        except Exception:
-            try:
-                data = zlib.decompress(raw_stream, -15)
-            except Exception:
-                continue
-
-        try:
-            text_block = data.decode("latin1", errors="ignore")
-            if "BT" not in text_block:
-                continue
-
-            # Extract Tj text
-            tjs = re.findall(r"\((.*?)\)\s*Tj", text_block)
-            for t in tjs:
-                clean_t = t.replace("\\(", "(").replace("\\)", ")").replace("\\n", " ")
-                clean_t = clean_t.encode('latin1', errors='ignore').decode('utf-8', errors='ignore')
-                if len(clean_t.strip()) > 1:
-                    extracted_chunks.append(clean_t.strip())
-
-            # Extract TJ array text
-            tj_arrays = re.findall(r"\[(.*?)\]\s*TJ", text_block)
-            for arr in tj_arrays:
-                items = re.findall(r"\((.*?)\)", arr)
-                merged = "".join(items).replace("\\(", "(").replace("\\)", ")")
-                merged = merged.encode('latin1', errors='ignore').decode('utf-8', errors='ignore')
-                if len(merged.strip()) > 1:
-                    extracted_chunks.append(merged.strip())
-        except Exception:
-            continue
-
-    return " ".join(extracted_chunks)
-
+    """Backward-compatible name used by the original PDF extraction smoke test."""
+    return extract_pdf_text(pdf_path)
 
 def chunk_text(text: str, source_doc: str, chunk_size: int = 1200, overlap: int = 150) -> List[Dict[str, Any]]:
-    """Splits raw text into overlapping chunks suitable for local RAG retrieval."""
-    # Clean excessive whitespace
     cleaned = re.sub(r"\s+", " ", text).strip()
-    words = cleaned.split(" ")
+    words = cleaned.split()
     chunks = []
-    
-    start = 0
-    chunk_id = 1
-    
-    while start < len(words):
-        end = min(start + chunk_size // 5, len(words))
-        chunk_words = words[start:end]
-        chunk_str = " ".join(chunk_words)
-        
-        # Derive a short title / heading from first few words
-        title_words = [w for w in chunk_words[:8] if len(w) > 2]
-        title = " ".join(title_words) if title_words else f"Section {chunk_id}"
-        
-        chunks.append({
-            "source_doc": source_doc,
-            "chunk_index": chunk_id,
-            "title": title[:80],
-            "content": chunk_str
-        })
-        
-        if end >= len(words):
+    size = max(80, chunk_size // 5)
+    step = max(40, size - overlap // 5)
+    for start in range(0, len(words), step):
+        part = words[start:start + size]
+        if not part:
             break
-        start += (chunk_size // 5) - (overlap // 5)
-        chunk_id += 1
-        
+        chunks.append({"source_doc": source_doc, "chunk_index": len(chunks)+1,
+                       "title": " ".join([w for w in part[:8] if len(w)>2])[:80] or f"Section {len(chunks)+1}",
+                       "content": " ".join(part)})
+        if start + size >= len(words):
+            break
     return chunks
-
 
 class RAGEngine:
     def __init__(self, db_path: str = DB_NAME):
@@ -123,112 +54,135 @@ class RAGEngine:
         self._init_rag_table()
 
     def _init_rag_table(self):
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
         with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS rag_chunks (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    source_doc TEXT NOT NULL,
-                    chunk_index INTEGER NOT NULL,
-                    title TEXT NOT NULL,
-                    content TEXT NOT NULL,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
+            conn.execute("""CREATE TABLE IF NOT EXISTS rag_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, source_doc TEXT NOT NULL,
+                chunk_index INTEGER NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(rag_chunks)")}
+            if "document_id" not in columns:
+                conn.execute("ALTER TABLE rag_chunks ADD COLUMN document_id INTEGER")
+            conn.execute("""CREATE TABLE IF NOT EXISTS library_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL,
+                stored_name TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+                sha256 TEXT NOT NULL UNIQUE, page_count INTEGER DEFAULT 0,
+                chunk_count INTEGER DEFAULT 0, status TEXT NOT NULL DEFAULT 'ready',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
             conn.commit()
 
     def get_chunk_count(self) -> int:
         with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT COUNT(*) FROM rag_chunks")
-            return cursor.fetchone()[0]
+            return conn.execute("SELECT COUNT(*) FROM rag_chunks").fetchone()[0]
 
-    def index_resources(self, force: bool = False) -> int:
-        """Indexes all PDFs in the resources folder into SQLite."""
-        if not force and self.get_chunk_count() > 0:
-            return self.get_chunk_count()
-
-        pdf_files = [
-            ("Algorithm and programming languages UNIT 1.pdf", "Unit 1: Algorithms & Languages"),
-            ("Unit 2 Python_Programming.pdf", "Unit 2: Python Programming")
-        ]
-
-        total_indexed = 0
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            if force:
-                cursor.execute("DELETE FROM rag_chunks")
-
-            for filename, label in pdf_files:
-                pdf_path = os.path.join(RESOURCES_DIR, filename)
-                if not os.path.exists(pdf_path):
-                    continue
-
-                print(f"Extracting and chunking {label} ({filename})...")
-                text = extract_streams_text(pdf_path)
-                if not text:
-                    continue
-
-                chunks = chunk_text(text, source_doc=label)
-                for c in chunks:
-                    cursor.execute("""
-                        INSERT INTO rag_chunks (source_doc, chunk_index, title, content)
-                        VALUES (?, ?, ?, ?)
-                    """, (c["source_doc"], c["chunk_index"], c["title"], c["content"]))
-                    total_indexed += 1
-
-            conn.commit()
-
-        print(f"RAG indexing complete: {total_indexed} chunks stored.")
-        return total_indexed
-
-    def search(self, query: str, top_k: int = 2) -> List[Dict[str, Any]]:
-        """
-        Fast keyword/BM25-style search over course document chunks.
-        """
-        # Tokenize query into meaningful search keywords
-        query_words = [w.lower() for w in re.findall(r"\w+", query) if len(w) > 2]
-        stopwords = {"the", "and", "for", "with", "that", "this", "what", "how", "why", "can", "you", "are"}
-        keywords = [w for w in query_words if w not in stopwords]
-
-        if not keywords:
-            return []
-
+    def list_documents(self) -> List[Dict[str, Any]]:
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute("SELECT id, source_doc, title, content FROM rag_chunks")
-            rows = cursor.fetchall()
+            return [dict(r) for r in conn.execute("SELECT * FROM library_documents ORDER BY id DESC")]
 
-        # Score chunks based on keyword frequencies
-        scored_chunks = []
-        for r in rows:
-            content_lower = r["content"].lower()
-            title_lower = r["title"].lower()
-            score = 0
-            for kw in keywords:
-                # Title matches have higher weight
-                score += title_lower.count(kw) * 3
-                score += content_lower.count(kw)
-            
-            if score > 0:
-                scored_chunks.append((score, dict(r)))
+    def add_pdf(self, path: str, filename: str) -> Dict[str, Any]:
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            existing = conn.execute("SELECT * FROM library_documents WHERE sha256=?", (digest,)).fetchone()
+            if existing:
+                return dict(existing)
+        text = extract_pdf_text(path)
+        if not text.strip():
+            raise ValueError("No selectable text could be extracted. This may be a scanned PDF; OCR is not included yet.")
+        try:
+            from pypdf import PdfReader
+            pages = len(PdfReader(path).pages)
+        except Exception:
+            pages = 0
+        title = os.path.splitext(filename)[0]
+        chunks = chunk_text(text, title)
+        with sqlite3.connect(self.db_path) as conn:
+            cur = conn.execute("""INSERT INTO library_documents
+                (filename, stored_name, title, sha256, page_count, chunk_count, status)
+                VALUES (?, ?, ?, ?, ?, ?, 'ready')""",
+                (filename, os.path.basename(path), title, digest, pages, len(chunks)))
+            doc_id = cur.lastrowid
+            conn.executemany("""INSERT INTO rag_chunks
+                (source_doc, chunk_index, title, content, document_id)
+                VALUES (?, ?, ?, ?, ?)""",
+                [(title, c["chunk_index"], c["title"], c["content"], doc_id) for c in chunks])
+            conn.commit()
+        return next(d for d in self.list_documents() if d["id"] == doc_id)
 
-        # Sort descending by score
-        scored_chunks.sort(key=lambda x: x[0], reverse=True)
-        return [item[1] for item in scored_chunks[:top_k]]
+    def delete_document(self, document_id: int) -> bool:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute("SELECT stored_name FROM library_documents WHERE id=?", (document_id,)).fetchone()
+            if not row:
+                return False
+            conn.execute("DELETE FROM rag_chunks WHERE document_id=?", (document_id,))
+            conn.execute("DELETE FROM library_documents WHERE id=?", (document_id,))
+            conn.commit()
+        path = os.path.join(UPLOAD_DIR, os.path.basename(row[0]))
+        if os.path.isfile(path):
+            os.remove(path)
+        return True
 
-    def get_rag_context_prompt(self, query: str) -> str:
-        """Formats retrieved chunks into a compact prompt injection for Nyoh (~150 tokens)."""
-        results = self.search(query, top_k=1)
+    def index_resources(self, force: bool = False) -> int:
+        files = [f for f in os.listdir(RESOURCES_DIR) if f.lower().endswith(".pdf")] if os.path.isdir(RESOURCES_DIR) else []
+        total = 0
+        for filename in files:
+            path = os.path.join(RESOURCES_DIR, filename)
+            try:
+                text = extract_pdf_text(path)
+                chunks = chunk_text(text, os.path.splitext(filename)[0])
+                with sqlite3.connect(self.db_path) as conn:
+                    if force:
+                        conn.execute("DELETE FROM rag_chunks WHERE source_doc=?", (os.path.splitext(filename)[0],))
+                    else:
+                        exists = conn.execute("SELECT 1 FROM rag_chunks WHERE source_doc=? LIMIT 1", (os.path.splitext(filename)[0],)).fetchone()
+                        if exists:
+                            total += conn.execute("SELECT COUNT(*) FROM rag_chunks WHERE source_doc=?", (os.path.splitext(filename)[0],)).fetchone()[0]
+                            continue
+                    conn.executemany("INSERT INTO rag_chunks (source_doc, chunk_index, title, content) VALUES (?, ?, ?, ?)",
+                        [(c["source_doc"], c["chunk_index"], c["title"], c["content"]) for c in chunks])
+                    conn.commit()
+                total += len(chunks)
+            except Exception:
+                continue
+        return total
+
+    def search(self, query: str, top_k: int = 4, document_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        words = [w.lower() for w in re.findall(r"\w+", query) if len(w)>2]
+        stop = {"the","and","for","with","that","this","what","how","why","can","you","are","from","about"}
+        keywords = [w for w in words if w not in stop]
+        if not keywords:
+            return []
+        sql = "SELECT id, source_doc, title, content, document_id FROM rag_chunks"
+        params = ()
+        if document_id is not None:
+            sql += " WHERE document_id=?"
+            params = (document_id,)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(sql, params).fetchall()
+        scored = []
+        for row in rows:
+            body, title = row["content"].lower(), row["title"].lower()
+            score = sum(title.count(k)*4 + body.count(k) for k in keywords)
+            if score:
+                item = dict(row)
+                item["score"] = score
+                scored.append(item)
+        scored.sort(key=lambda x:x["score"], reverse=True)
+        return scored[:top_k]
+
+    def get_rag_context_prompt(self, query: str, source_doc: Optional[str] = None,
+                               document_id: Optional[int] = None) -> str:
+        results = self.search(query, top_k=4, document_id=document_id)
+        if source_doc:
+            results = [r for r in results if r["source_doc"] == source_doc]
         if not results:
             return ""
-
-        top = results[0]
-        # Return a concise excerpt
-        snippet = top["content"][:400].strip()
-        return (
-            f"# OFFICIAL COURSE MATERIAL REFERENCE ({top['source_doc']})\n"
-            f"\"{snippet}...\"\n"
-            f"- Ground your explanation in this verified course concept where applicable."
+        excerpts = "\n\n".join(
+            f"[{r['source_doc']} — {r['title']}]\n{r['content'][:900]}" for r in results
         )
+        return ("# LOCAL STUDY LIBRARY CONTEXT\nUse these retrieved passages as supporting source material. "
+                "Distinguish what the document says from your general explanation. If the passages do not answer "
+                "the question, say so.\n\n" + excerpts)

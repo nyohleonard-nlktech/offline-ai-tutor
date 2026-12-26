@@ -26,3 +26,6 @@ pdf1_sample.txt
 
 # Local study resources
 resources/
+
+# Uploaded local PDF library
+library_uploads/
