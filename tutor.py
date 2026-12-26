@@ -81,7 +81,7 @@ class LocalTutor:
         """Run a one-off local generation without adding it to a chat history."""
         response = self.llm.create_chat_completion(
             messages=[
-                {"role": "system", "content": "You are Nyoh, an accurate study assistant. Use only the supplied source material when asked to summarise it. Be clear, structured, and do not invent facts."},
+                {"role": "system", "content": "You are Neo, an accurate study assistant. Use only the supplied source material when asked to summarise it. Be clear, structured, and do not invent facts."},
                 {"role": "user", "content": prompt},
             ],
             temperature=temperature,
