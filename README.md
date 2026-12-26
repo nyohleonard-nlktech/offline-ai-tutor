@@ -126,7 +126,9 @@ flowchart TD
 | Frontend | HTML, CSS, JavaScript |
 | Persistence | SQLite |
 | PDF text extraction | pypdf |
-| PDF study-guide export | ReportLab |\n| Offline speech recognition | faster-whisper (local model) |\n| Offline speech output | Piper TTS (local voice models) |
+| PDF study-guide export | ReportLab |
+| Offline speech recognition | faster-whisper (local model) |
+| Offline speech output | Piper TTS (local voice models) |
 | Retrieval | Local keyword-based chunk search |
 
 ### Project structure
