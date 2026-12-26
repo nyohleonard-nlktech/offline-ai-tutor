@@ -18,7 +18,10 @@ from rag import RAGEngine
 
 class FakeTutor:
     def chat(self, student_id, session_id, message, **kwargs):
-        return "Local test response: " + message
+        neo_app.memory.record_user_message(session_id, student_id, message)
+        reply = "Local test response: " + message
+        neo_app.memory.record_assistant_message(session_id, student_id, reply)
+        return reply
 
 
 class WebAppTests(unittest.TestCase):
