@@ -218,9 +218,9 @@ def summarize_pdf(doc_id):
     content=document_text(doc)
     if not content:return error("The PDF text could not be read.")
     try:
-    prompt=("Create a polished learning summary. Use Markdown headings: Overview, Concepts Explained, Important Definitions, Examples or Code Discussed, Key Takeaways, Open Questions and Suggested Next Steps. Preserve technical accuracy. Do not invent details.\n\nCONVERSATION:\n"+transcript[:18000])
+        prompt=("Create a useful study guide from this source. Include: an executive overview, key concepts, "
           "important definitions, step-by-step explanations where appropriate, and 5 revision questions with answers. "
-          "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:12000])
+          "Do not invent facts absent from the source.\\n\\nSOURCE:\\n"+content[:12000])
         summary=get_tutor().generate_text(prompt,max_tokens=1000)
         return jsonify({"title":doc["title"],"summary":summary})
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
