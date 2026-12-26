@@ -148,8 +148,12 @@ class MemoryManager:
         struggles = [f'{m["topic_key"]}: {m["struggle_notes"]}' for m in mastery if m["struggle_notes"]]
         lines = [
             "# LEARNER PROFILE",
-            f'- Learner: {student["name"]} ({student["year_level"]})',
+            f'- Learner: {student.get("name") or "Learner"} ({student.get("year_level") or "Not specified"})',
+            f'- Field of study: {student.get("field_of_study", "") or "Not specified"}',
             f'- Interests: {student.get("interests", "") or "Not specified"}',
+            f'- Learning goals: {student.get("learning_goals", "") or "Not specified"}',
+            f'- Preferred response language: {student.get("preferred_language", "English") or "English"}',
+            f'- Explanation depth: {student.get("explanation_level", "balanced") or "balanced"}',
             f'- Mastered: {", ".join(mastered) if mastered else "No topics marked mastered yet"}',
             f'- Currently learning: {", ".join(learning) if learning else "Not specified"}',
         ]
