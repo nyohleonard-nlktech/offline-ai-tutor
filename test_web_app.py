@@ -46,7 +46,7 @@ class WebAppTests(unittest.TestCase):
         os.chdir(self.old_cwd)
         self.tmp.cleanup()
 
-    def test_voice_status_endpoint_is_available_without_loading_models(self):
+    def test_create_pdf_generates_downloadable_document_offline(self):\n        response = self.client.post("/api/create/pdf", json={\n            "student_id": self.student["id"], "kind": "study_guide",\n            "title": "Database Normalization",\n            "prompt": "Explain 1NF, 2NF and 3NF with a worked example and revision questions."\n        })\n        self.assertEqual(response.status_code, 200)\n        self.assertEqual(response.mimetype, "application/pdf")\n        self.assertTrue(response.data.startswith(b"%PDF-"))\n        self.assertIn("database-normalization.pdf", response.headers.get("Content-Disposition", ""))\n\n    def test_create_pdf_rejects_invalid_type_and_short_prompt(self):\n        invalid_type = self.client.post("/api/create/pdf", json={\n            "student_id": self.student["id"], "kind": "spreadsheet", "prompt": "Make something useful"\n        })\n        short_prompt = self.client.post("/api/create/pdf", json={\n            "student_id": self.student["id"], "kind": "lesson", "prompt": "Hi"\n        })\n        self.assertEqual(invalid_type.status_code, 400)\n        self.assertEqual(short_prompt.status_code, 400)\n\n    def test_voice_status_endpoint_is_available_without_loading_models(self):
         response = self.client.get("/api/voice/status")
         self.assertEqual(response.status_code, 200)
         self.assertIn("voices", response.get_json())
