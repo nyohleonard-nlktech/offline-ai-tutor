@@ -58,7 +58,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "application/pdf")
         self.assertTrue(response.data.startswith(b"%PDF-"))
-        self.assertIn("database-normalization.pdf", response.headers.get("Content-Disposition", ""))
+        self.assertIn("Database-Normalization.pdf", response.headers.get("Content-Disposition", ""))
 
     def test_create_pdf_rejects_invalid_type_and_short_prompt(self):
         invalid_type = self.client.post("/api/create/pdf", json={
