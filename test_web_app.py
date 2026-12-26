@@ -1,0 +1,101 @@
+"""HTTP smoke tests for Neo's local Flask application."""
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+# The web/API tests do not need to load a multi-gigabyte GGUF model.
+fake_llama = types.ModuleType("llama_cpp")
+fake_llama.Llama = object
+sys.modules.setdefault("llama_cpp", fake_llama)
+
+import app as neo_app
+from storage import Storage
+from memory import MemoryManager
+from rag import RAGEngine
+
+
+class FakeTutor:
+    def chat(self, student_id, session_id, message, **kwargs):
+        return "Local test response: " + message
+
+
+class WebAppTests(unittest.TestCase):
+    def setUp(self):
+        self.old_cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.chdir(self.tmp.name)
+        self.storage = Storage(os.path.join(self.tmp.name, "test.db"))
+        self.rag = RAGEngine(db_path=self.storage.db_path)
+        neo_app.storage = self.storage
+        neo_app.rag = self.rag
+        neo_app.memory = MemoryManager(storage=self.storage, rag_engine=self.rag)
+        neo_app._tutor = FakeTutor()
+        neo_app._model_error = None
+        neo_app.app.config.update(TESTING=True)
+        self.client = neo_app.app.test_client()
+        self.student = self.client.get("/api/bootstrap?name=Test%20Learner").get_json()["student"]
+
+    def tearDown(self):
+        neo_app._tutor = None
+        os.chdir(self.old_cwd)
+        self.tmp.cleanup()
+
+    def test_home_page_renders(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Neo", response.data)
+
+    def test_bootstrap_creates_profile_and_curriculum(self):
+        response = self.client.get("/api/bootstrap?name=Test%20Learner")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(len(data["topics"]), 20)
+        self.assertEqual(data["student"]["name"], "Test Learner")
+
+    def test_session_chat_and_history_round_trip(self):
+        created = self.client.post("/api/sessions", json={"student_id": self.student["id"]})
+        self.assertEqual(created.status_code, 200)
+        sid = created.get_json()["session_id"]
+        reply = self.client.post("/api/chat", json={
+            "student_id": self.student["id"], "session_id": sid, "message": "Explain variables"
+        })
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.get_json()["reply"], "Local test response: Explain variables")
+        history = self.client.get(f"/api/sessions/{sid}?student_id={self.student['id']}")
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual([m["role"] for m in history.get_json()["messages"]], ["user", "assistant"])
+
+    def test_session_cannot_be_read_by_another_learner(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        other = self.client.get("/api/bootstrap?name=Another%20Learner").get_json()["student"]
+        response = self.client.get(f"/api/sessions/{sid}?student_id={other['id']}")
+        self.assertEqual(response.status_code, 404)
+
+    def test_preferences_and_topic_progress_persist(self):
+        saved = self.client.put("/api/profile", json={
+            "student_id": self.student["id"], "interests": "AI",
+            "general_notes": "Computer engineering", "teaching_preferences": "Use examples"
+        })
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.get_json()["student"]["interests"], "AI")
+        topic = self.client.put("/api/topics/variables", json={
+            "student_id": self.student["id"], "status": "mastered"
+        })
+        self.assertEqual(topic.status_code, 200)
+        self.assertEqual(next(x for x in topic.get_json()["topics"] if x["topic_key"] == "variables")["status"], "mastered")
+
+    def test_invalid_topic_and_empty_chat_are_rejected(self):
+        bad_topic = self.client.put("/api/topics/not-a-topic", json={
+            "student_id": self.student["id"], "status": "mastered"
+        })
+        self.assertEqual(bad_topic.status_code, 400)
+        empty = self.client.post("/api/chat", json={
+            "student_id": self.student["id"], "session_id": 1, "message": " "
+        })
+        self.assertEqual(empty.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
