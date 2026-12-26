@@ -345,7 +345,7 @@ def health():
         "model_error":_model_error,"database":storage.db_path,"rag_chunks":rag.get_chunk_count()})
 
 @app.errorhandler(413)
-def too_large(_):return error("PDF exceeds the 30 MB upload limit.",413)
+def too_large(_):return error("Uploaded file exceeds the 30 MB request limit.",413)
 
 if __name__=="__main__":
     app.run(host=os.environ.get("NYOH_HOST","127.0.0.1"),port=int(os.environ.get("NYOH_PORT","5000")),debug=False,threaded=True)
