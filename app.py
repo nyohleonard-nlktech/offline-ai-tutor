@@ -179,7 +179,7 @@ def export_summary(doc_id):
     s=student_for(d.get("student_id"))
     if not s:return error("Learner profile not found.",404)
     if not next((x for x in rag.list_documents() if int(x["id"])==doc_id),None):return error("Document not found.",404)
-    title=str(d.get("title","Study guide"))[:120
+    title=str(d.get("title","Study guide"))[:120]
     summary=str(d.get("summary",""))
     if not summary:return error("Generate a summary before exporting.")
     try:
