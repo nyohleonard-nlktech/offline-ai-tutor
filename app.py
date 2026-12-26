@@ -145,6 +145,7 @@ def upload_pdf():
         with open(path,"rb") as stream:
             if stream.read(5)!=b"%PDF-":raise ValueError("This file does not appear to be a valid PDF.")
         doc=rag.add_pdf(path,filename)
+        if doc.get("stored_name") != stored and os.path.exists(path): os.remove(path)
         return jsonify({"document":doc,"documents":rag.list_documents()}),201
     except ValueError as exc:
         if os.path.exists(path):os.remove(path)
@@ -172,8 +173,8 @@ def summarize_pdf(doc_id):
     try:
         prompt=("Create a useful study guide from this source. Include: an executive overview, key concepts, "
           "important definitions, step-by-step explanations where appropriate, and 5 revision questions with answers. "
-          "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:26000])
-        summary=get_tutor().generate_text(prompt,max_tokens=1600)
+          "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:12000])
+        summary=get_tutor().generate_text(prompt,max_tokens=1000)
         return jsonify({"title":doc["title"],"summary":summary})
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
     except Exception:
@@ -199,7 +200,7 @@ def export_summary(doc_id):
             line=block.strip()
             if not line: story.append(Spacer(1,6)); continue
             if line.startswith("#"): story.append(Paragraph(escape(line.lstrip("# ")),styles["Heading2"]))
-            elif line.startswith(("- ","* ")): story.append(Paragraph("• "+escape(line[2:]),styles["BodyText"]))
+            elif line.startswith(("- ","* ")): story.append(Paragraph("- "+escape(line[2:]),styles["BodyText"]))
             else: story.append(Paragraph(escape(line),styles["BodyText"]))
             story.append(Spacer(1,5))
         doc.build(story); buf.seek(0)
