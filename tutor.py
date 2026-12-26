@@ -6,7 +6,7 @@ Runs inference locally via llama-cpp-python and integrates with MemoryManager.
 import os
 from typing import Generator, Dict, Any, Optional
 from llama_cpp import Llama
-from memory import MemoryManager
+from memory import MemoryManager, BASE_SYSTEM_PROMPT
 from storage import Storage
 
 DEFAULT_MODEL_PATH = os.path.join("models", "qwen2.5-3b-instruct-q4_k_m.gguf")
@@ -32,7 +32,7 @@ class LocalTutor:
         )
         print("Tutor model ready.")
 
-    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400, source_doc: Optional[str] = None, document_id: Optional[int] = None) -> str:
+    def chat(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 1400, source_doc: Optional[str] = None, document_id: Optional[int] = None) -> str:
         """Non-streaming response generator with memory recording."""
         # 1. Assemble messages with long-term, mid-term, and short-term memory
         messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message, source_doc=source_doc, document_id=document_id)
@@ -53,7 +53,7 @@ class LocalTutor:
 
         return assistant_reply
 
-    def chat_stream(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 400) -> Generator[str, None, None]:
+    def chat_stream(self, student_id: int, session_id: int, user_message: str, temperature: float = 0.2, max_tokens: int = 1400) -> Generator[str, None, None]:
         """Streaming response generator for fast UI/CLI rendering with memory recording."""
         messages = self.memory.assemble_chat_messages(student_id, session_id, new_user_message=user_message)
         self.memory.record_user_message(session_id, student_id, user_message)
@@ -81,7 +81,7 @@ class LocalTutor:
         """Run a one-off local generation without adding it to a chat history."""
         response = self.llm.create_chat_completion(
             messages=[
-                {"role": "system", "content": "You are Neo, an accurate study assistant. Use only the supplied source material when asked to summarise it. Be clear, structured, and do not invent facts."},
+                {"role": "system", "content": BASE_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
             temperature=temperature,
