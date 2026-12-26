@@ -1,14 +1,15 @@
-"""Nyoh local-first learning studio. Start with: python app.py"""
-import os
-import threading
-from flask import Flask, jsonify, request, render_template
+"""Neo local-first learning studio — Flask API."""
+import os, threading, uuid
+from io import BytesIO
+from flask import Flask, jsonify, request, render_template, send_file
+from werkzeug.utils import secure_filename
 from storage import Storage, CURRICULUM_TOPICS
 from memory import MemoryManager
 from tutor import LocalTutor, DEFAULT_MODEL_PATH
-from rag import RAGEngine
+from rag import RAGEngine, extract_pdf_text, UPLOAD_DIR
 
 app = Flask(__name__)
-app.config["JSON_SORT_KEYS"] = False
+app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024
 storage = Storage()
 memory = MemoryManager(storage=storage)
 rag = RAGEngine(db_path=storage.db_path)
@@ -29,141 +30,198 @@ def get_tutor():
                     raise
     return _tutor
 
-def json_error(message, status=400, code=None):
-    payload = {"error": message}
-    if code:
-        payload["code"] = code
-    return jsonify(payload), status
+def error(message, status=400, code=None):
+    body={"error":message}
+    if code: body["code"]=code
+    return jsonify(body),status
 
-def valid_student(student_id):
-    try:
-        return storage.get_student(int(student_id)) if student_id is not None else None
-    except (TypeError, ValueError):
-        return None
+def student_for(value):
+    try: return storage.get_student(int(value)) if value is not None else None
+    except (TypeError,ValueError): return None
 
 def owned_session(session_id, student_id):
     try:
-        session = storage.get_session(int(session_id))
-        if session and int(session["student_id"]) == int(student_id):
-            return session
-    except (TypeError, ValueError):
-        pass
-    return None
+        s=storage.get_session(int(session_id))
+        return s if s and int(s["student_id"])==int(student_id) else None
+    except (TypeError,ValueError): return None
+
+def document_text(doc):
+    path=os.path.join(UPLOAD_DIR,os.path.basename(doc["stored_name"]))
+    return extract_pdf_text(path) if os.path.isfile(path) else ""
 
 @app.get("/")
-def home():
-    return render_template("index.html")
+def home(): return render_template("index.html")
 
 @app.get("/api/bootstrap")
 def bootstrap():
-    name = request.args.get("name", "").strip()
-    if not name:
-        return json_error("Enter your learner name to continue.")
-    if len(name) > 60:
-        return json_error("Your name must be 60 characters or fewer.")
-    student = storage.get_or_create_student(name)
-    sessions = storage.get_student_sessions(student["id"])
-    topics = storage.get_topic_mastery(student["id"])
-    counts = {status: sum(1 for t in topics if t["status"] == status)
-              for status in ("mastered", "learning", "not_started")}
-    return jsonify({"student": student, "sessions": sessions, "topics": topics,
-        "counts": counts, "model_available": os.path.isfile(DEFAULT_MODEL_PATH),
-        "model_loaded": _tutor is not None, "model_error": _model_error,
-        "model_path": DEFAULT_MODEL_PATH, "rag_chunks": rag.get_chunk_count(),
-        "resource_files": [f for f in os.listdir("resources") if f.lower().endswith(".pdf")]
-            if os.path.isdir("resources") else []})
+    name=request.args.get("name","").strip()
+    if not name: return error("Enter your learner name.")
+    if len(name)>60: return error("Name must be 60 characters or fewer.")
+    student=storage.get_or_create_student(name)
+    sessions=storage.get_student_sessions(student["id"])
+    topics=storage.get_topic_mastery(student["id"])
+    counts={s:sum(1 for t in topics if t["status"]==s) for s in ("mastered","learning","not_started")}
+    return jsonify({"student":student,"sessions":sessions,"topics":topics,"counts":counts,
+        "model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,
+        "model_error":_model_error,"model_path":DEFAULT_MODEL_PATH,"rag_chunks":rag.get_chunk_count(),
+        "documents":rag.list_documents(),"resource_files":[f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
 
 @app.post("/api/sessions")
 def create_session():
-    data = request.get_json(silent=True) or {}
-    student = valid_student(data.get("student_id"))
-    if not student:
-        return json_error("Learner profile not found.", 404)
-    session_id = storage.start_session(student["id"])
-    return jsonify({"session_id": session_id, "session": storage.get_session(session_id)})
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
+    sid=storage.start_session(s["id"])
+    return jsonify({"session_id":sid,"session":storage.get_session(sid)})
 
-@app.get("/api/sessions/<int:session_id>")
-def session_messages(session_id):
-    student_id = request.args.get("student_id", type=int)
-    session = owned_session(session_id, student_id) if student_id else None
-    if not session:
-        return json_error("Conversation not found.", 404)
-    return jsonify({"session": session, "messages": storage.get_all_session_messages(session_id)})
+@app.get("/api/sessions/<int:sid>")
+def get_session(sid):
+    student_id=request.args.get("student_id",type=int)
+    s=owned_session(sid,student_id) if student_id else None
+    if not s:return error("Conversation not found.",404)
+    return jsonify({"session":s,"messages":storage.get_all_session_messages(sid)})
 
-@app.delete("/api/sessions/<int:session_id>")
-def delete_session(session_id):
-    data = request.get_json(silent=True) or {}
-    student = valid_student(data.get("student_id"))
-    if not student or not owned_session(session_id, student["id"]):
-        return json_error("Conversation not found.", 404)
-    storage.delete_session(session_id)
-    return jsonify({"deleted": True, "sessions": storage.get_student_sessions(student["id"])})
+@app.delete("/api/sessions/<int:sid>")
+def delete_session(sid):
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
+    storage.delete_session(sid)
+    return jsonify({"deleted":True,"sessions":storage.get_student_sessions(s["id"])})
 
 @app.post("/api/chat")
 def chat():
-    data = request.get_json(silent=True) or {}
-    student = valid_student(data.get("student_id"))
-    message = str(data.get("message", "")).strip()
-    session_id = data.get("session_id")
-    if not student:
-        return json_error("Learner profile not found.", 404)
-    if not message:
-        return json_error("Write a message first.")
-    if len(message) > 12000:
-        return json_error("That message is too long. Please keep it under 12,000 characters.")
-    if not session_id or not owned_session(session_id, student["id"]):
-        return json_error("Choose or create a conversation first.", 404)
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    msg=str(d.get("message","")).strip(); sid=d.get("session_id")
+    if not s:return error("Learner profile not found.",404)
+    if not msg:return error("Write a message first.")
+    if len(msg)>12000:return error("Message must be under 12,000 characters.")
+    if not sid or not owned_session(sid,s["id"]):return error("Choose a conversation first.",404)
+    doc_id=d.get("document_id")
+    if doc_id is not None:
+        try: doc_id=int(doc_id)
+        except (TypeError,ValueError):return error("Invalid selected document.")
+        if not any(int(x["id"])==doc_id for x in rag.list_documents()):return error("Selected document not found.",404)
     try:
-        reply = get_tutor().chat(student["id"], int(session_id), message)
-        return jsonify({"reply": reply, "session": storage.get_session(int(session_id))})
-    except FileNotFoundError as exc:
-        return json_error(str(exc), 503, "MODEL_MISSING")
+        reply=get_tutor().chat(s["id"],int(sid),msg,document_id=doc_id)
+        return jsonify({"reply":reply,"session":storage.get_session(int(sid))})
+    except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
     except Exception:
-        app.logger.exception("Tutor response failed")
-        return json_error("Nyoh could not complete that response. Check that the local model and Python dependencies are available, then try again.", 500, "TUTOR_ERROR")
+        app.logger.exception("Tutor failed")
+        return error("Neo could not complete that response. Check the model and local dependencies, then retry.",500,"TUTOR_ERROR")
 
 @app.put("/api/profile")
 def update_profile():
-    data = request.get_json(silent=True) or {}
-    student = valid_student(data.get("student_id"))
-    if not student:
-        return json_error("Learner profile not found.", 404)
-    storage.update_student_notes(student["id"],
-        interests=str(data.get("interests", ""))[:2000],
-        general_notes=str(data.get("general_notes", ""))[:4000],
-        teaching_preferences=str(data.get("teaching_preferences", ""))[:4000])
-    return jsonify({"student": storage.get_student(student["id"])})
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
+    storage.update_student_notes(s["id"],interests=str(d.get("interests",""))[:2000],
+        general_notes=str(d.get("general_notes",""))[:4000],teaching_preferences=str(d.get("teaching_preferences",""))[:4000])
+    return jsonify({"student":storage.get_student(s["id"])})
 
 @app.put("/api/topics/<topic_key>")
 def update_topic(topic_key):
-    data = request.get_json(silent=True) or {}
-    student = valid_student(data.get("student_id"))
-    status = data.get("status")
-    if topic_key not in {item[0] for item in CURRICULUM_TOPICS} or status not in {"not_started", "learning", "mastered"}:
-        return json_error("Invalid topic or status.")
-    if not student:
-        return json_error("Learner profile not found.", 404)
-    storage.update_topic_mastery(student["id"], topic_key, status)
-    return jsonify({"topics": storage.get_topic_mastery(student["id"])})
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id")); status=d.get("status")
+    if not s:return error("Learner profile not found.",404)
+    if topic_key not in {x[0] for x in CURRICULUM_TOPICS} or status not in {"not_started","learning","mastered"}:return error("Invalid topic or status.")
+    storage.update_topic_mastery(s["id"],topic_key,status)
+    return jsonify({"topics":storage.get_topic_mastery(s["id"])})
+
+@app.get("/api/library")
+def list_library():
+    sid=request.args.get("student_id")
+    if not student_for(sid):return error("Learner profile not found.",404)
+    return jsonify({"documents":rag.list_documents(),"chunks":rag.get_chunk_count()})
+
+@app.post("/api/library/upload")
+def upload_pdf():
+    s=student_for(request.form.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
+    f=request.files.get("file")
+    if not f or not f.filename:return error("Choose a PDF file.")
+    filename=secure_filename(f.filename)
+    if not filename.lower().endswith(".pdf"):return error("Only PDF files are supported.")
+    os.makedirs(UPLOAD_DIR,exist_ok=True)
+    stored=uuid.uuid4().hex+".pdf"; path=os.path.join(UPLOAD_DIR,stored)
+    try:
+        f.save(path)
+        with open(path,"rb") as stream:
+            if stream.read(5)!=b"%PDF-":raise ValueError("This file does not appear to be a valid PDF.")
+        doc=rag.add_pdf(path,filename)
+        return jsonify({"document":doc,"documents":rag.list_documents()}),201
+    except ValueError as exc:
+        if os.path.exists(path):os.remove(path)
+        return error(str(exc))
+    except Exception:
+        if os.path.exists(path):os.remove(path)
+        app.logger.exception("PDF upload failed")
+        return error("Could not process this PDF. It may be encrypted, damaged, or unsupported.",500)
+
+@app.delete("/api/library/<int:doc_id>")
+def delete_pdf(doc_id):
+    d=request.get_json(silent=True) or {}
+    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
+    if not rag.delete_document(doc_id):return error("Document not found.",404)
+    return jsonify({"deleted":True,"documents":rag.list_documents()})
+
+@app.post("/api/library/<int:doc_id>/summary")
+def summarize_pdf(doc_id):
+    d=request.get_json(silent=True) or {}
+    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
+    doc=next((x for x in rag.list_documents() if int(x["id"])==doc_id),None)
+    if not doc:return error("Document not found.",404)
+    content=document_text(doc)
+    if not content:return error("The PDF text could not be read.")
+    try:
+        prompt=("Create a useful study guide from this source. Include: an executive overview, key concepts, "
+          "important definitions, step-by-step explanations where appropriate, and 5 revision questions with answers. "
+          "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:26000])
+        summary=get_tutor().generate_text(prompt,max_tokens=1600)
+        return jsonify({"title":doc["title"],"summary":summary})
+    except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
+    except Exception:
+        app.logger.exception("PDF summary failed")
+        return error("Could not generate the summary. Check the local model.",500)
+
+@app.post("/api/library/<int:doc_id>/export")
+def export_summary(doc_id):
+    d=request.get_json(silent=True) or {}
+    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
+    title=str(d.get("title","Study guide"))[:120]
+    summary=str(d.get("summary",""))
+    if not summary:return error("Generate a summary before exporting.")
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
+        from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
+        from reportlab.lib import colors
+        from xml.sax.saxutils import escape
+        buf=BytesIO(); doc=SimpleDocTemplate(buf,pagesize=A4,rightMargin=48,leftMargin=48,topMargin=52,bottomMargin=48)
+        styles=getSampleStyleSheet(); story=[Paragraph(escape(title),styles["Title"]),Spacer(1,18)]
+        for block in summary.split("\n"):
+            line=block.strip()
+            if not line: story.append(Spacer(1,6)); continue
+            if line.startswith("#"): story.append(Paragraph(escape(line.lstrip("# ")),styles["Heading2"]))
+            elif line.startswith(("- ","* ")): story.append(Paragraph("• "+escape(line[2:]),styles["BodyText"]))
+            else: story.append(Paragraph(escape(line),styles["BodyText"]))
+            story.append(Spacer(1,5))
+        doc.build(story); buf.seek(0)
+        return send_file(buf,mimetype="application/pdf",as_attachment=True,download_name="neo-study-guide.pdf")
+    except ImportError:return error("Install reportlab to export PDF study guides.")
+    except Exception:
+        app.logger.exception("PDF export failed")
+        return error("Could not create the PDF study guide.",500)
 
 @app.post("/api/library/reindex")
 def reindex_library():
-    data = request.get_json(silent=True) or {}
-    if not valid_student(data.get("student_id")):
-        return json_error("Learner profile not found.", 404)
-    try:
-        count = rag.index_resources(force=True)
-        return jsonify({"chunks": count, "files": [f for f in os.listdir("resources") if f.lower().endswith(".pdf")] if os.path.isdir("resources") else []})
-    except Exception:
-        app.logger.exception("Course library indexing failed")
-        return json_error("Could not index the course PDFs. Check that resources/ contains readable PDF files.", 500)
+    d=request.get_json(silent=True) or {}
+    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
+    return jsonify({"chunks":rag.index_resources(force=True),"documents":rag.list_documents()})
 
 @app.get("/api/health")
 def health():
-    return jsonify({"status": "ok", "model_file_present": os.path.isfile(DEFAULT_MODEL_PATH),
-        "model_loaded": _tutor is not None, "model_error": _model_error,
-        "database": storage.db_path, "rag_chunks": rag.get_chunk_count()})
+    return jsonify({"status":"ok","model_file_present":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,
+        "model_error":_model_error,"database":storage.db_path,"rag_chunks":rag.get_chunk_count()})
 
-if __name__ == "__main__":
-    app.run(host=os.environ.get("NYOH_HOST", "127.0.0.1"),
-        port=int(os.environ.get("NYOH_PORT", "5000")), debug=False, threaded=True)
+@app.errorhandler(413)
+def too_large(_):return error("PDF exceeds the 30 MB upload limit.",413)
+
+if __name__=="__main__":
+    app.run(host=os.environ.get("NYOH_HOST","127.0.0.1"),port=int(os.environ.get("NYOH_PORT","5000")),debug=False,threaded=True)
