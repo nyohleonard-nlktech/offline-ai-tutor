@@ -50,6 +50,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Nyoh", response.data)
 
+    def test_bootstrap_resumes_existing_profile_without_name(self):
+        response = self.client.get("/api/bootstrap")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["student"]["id"], self.student["id"])
+
     def test_bootstrap_creates_profile_and_curriculum(self):
         response = self.client.get("/api/bootstrap?name=Test%20Learner")
         self.assertEqual(response.status_code, 200)
@@ -88,6 +93,13 @@ class WebAppTests(unittest.TestCase):
         })
         self.assertEqual(topic.status_code, 200)
         self.assertEqual(next(x for x in topic.get_json()["topics"] if x["topic_key"] == "variables")["status"], "mastered")
+
+    def test_chat_summary_requires_owned_nonempty_session(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        empty = self.client.post(f"/api/sessions/{sid}/summary", json={"student_id": self.student["id"]})
+        self.assertEqual(empty.status_code, 400)
+        denied = self.client.post(f"/api/sessions/{sid}/summary", json={"student_id": 999})
+        self.assertEqual(denied.status_code, 404)
 
     def test_invalid_topic_and_empty_chat_are_rejected(self):
         bad_topic = self.client.put("/api/topics/not-a-topic", json={
