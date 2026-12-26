@@ -247,6 +247,13 @@ If the `piper` executable is not on PATH, set `NYOH_PIPER_EXECUTABLE` to its ful
 
 **Performance note:** Whisper transcription and Piper synthesis use local CPU resources. Start with the small Whisper `base` model on a 16 GB laptop; close other heavy applications if Qwen is generating at the same time. Voice output is generated only when requested (or when automatic reading is enabled).
 
+
+## 🧑‍🎓 Profile and workspace behaviour
+
+Nyoh creates a neutral local profile named `Learner` automatically when the database is first opened. A display name is optional and can be added later in **Profile & settings**. Existing SQLite profiles and learning history are preserved during database migrations. The structured profile can store field of study, education level, learning goals, interests, preferred language, explanation depth and teaching preferences. Only fill in what you want to share.
+
+The interface includes a ChatGPT-inspired chat workspace, searchable conversation history, chat deletion, a PDF attachment control beside the message composer, a local study library, topic progress controls, specialist modes, dark mode and voice settings. The interface is designed to resemble familiar AI chat applications; it is not an exact copy of ChatGPT's proprietary interface.
+
 ## 🔒 Privacy and offline operation
 
 - The Flask server binds to `127.0.0.1` by default.
