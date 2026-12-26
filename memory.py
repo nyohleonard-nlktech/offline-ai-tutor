@@ -161,6 +161,16 @@ class MemoryManager:
             lines.append("- Known difficulties: " + "; ".join(struggles[:4]))
         if student.get("general_notes"):
             lines.append("- Learner notes: " + student["general_notes"])
+        if student.get("preferred_language"):
+            lines.append("- Response language instruction: Reply in " + student["preferred_language"] + " unless the learner asks otherwise.")
+        depth = student.get("explanation_level", "balanced")
+        depth_guidance = {
+            "simple": "Start with accessible intuition and build technical depth gradually.",
+            "balanced": "Balance intuition, technical precision and useful worked examples.",
+            "detailed": "Give rigorous, detailed, step-by-step explanations and derivations when relevant.",
+        }.get(depth, "")
+        if depth_guidance:
+            lines.append("- Explanation depth instruction: " + depth_guidance)
         if student.get("teaching_preferences"):
             lines.append(
                 "# LEARNER TEACHING PREFERENCES\n"
