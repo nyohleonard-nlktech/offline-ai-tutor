@@ -1,0 +1,28 @@
+﻿__pycache__/
+*.py[cod]
+venv/
+.venv/
+env/
+*.gguf
+*.ggml
+models/
+model/
+*.safetensors
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local environment and generated files
+installed_pkgs.txt
+pdf1_sample.txt
+
+# Local study resources
+resources/
