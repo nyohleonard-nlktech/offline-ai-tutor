@@ -1,16 +1,10 @@
 """
-storage.py - SQLite storage engine for local AI Python tutor.
-Manages persistent data for:
-- Students (Long-Term)
-- Curriculum Topics & Topic Mastery (Long-Term)
-- Sessions & Session States (Mid-Term)
-- Message History (Short-Term & Archival)
+SQLite persistence for Nyoh: student profiles, learning progress, sessions and messages.
+Existing databases are upgraded in place; user data is not reset.
 """
-
 import sqlite3
 import os
 import contextlib
-from datetime import datetime
 from typing import List, Dict, Optional, Any, Generator
 
 DB_NAME = "tutor_memory.db"
@@ -46,8 +40,9 @@ class Storage:
 
     @contextlib.contextmanager
     def _get_connection(self) -> Generator[sqlite3.Connection, None, None]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
         try:
             yield conn
         finally:
@@ -56,8 +51,6 @@ class Storage:
     def _init_db(self):
         with self._get_connection() as conn:
             cursor = conn.cursor()
-
-            # 1. Students table (Long-term profile)
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS students (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -65,12 +58,16 @@ class Storage:
                     year_level TEXT NOT NULL DEFAULT 'Year 1',
                     interests TEXT DEFAULT '',
                     general_notes TEXT DEFAULT '',
+                    teaching_preferences TEXT DEFAULT '',
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            # Safe migration for databases created by earlier versions.
+            columns = {row["name"] for row in cursor.execute("PRAGMA table_info(students)")}
+            if "teaching_preferences" not in columns:
+                cursor.execute("ALTER TABLE students ADD COLUMN teaching_preferences TEXT DEFAULT ''")
 
-            # 2. Curriculum topics reference table
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS curriculum_topics (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,30 +76,24 @@ class Storage:
                     sequence_order INTEGER NOT NULL
                 )
             """)
-
-            # Populate curriculum topics if empty
             cursor.execute("SELECT COUNT(*) FROM curriculum_topics")
             if cursor.fetchone()[0] == 0:
-                cursor.executemany("""
-                    INSERT INTO curriculum_topics (topic_key, description, sequence_order)
-                    VALUES (?, ?, ?)
-                """, CURRICULUM_TOPICS)
-
-            # 3. Topic Mastery table (Long-term student knowledge graph)
+                cursor.executemany(
+                    "INSERT INTO curriculum_topics (topic_key, description, sequence_order) VALUES (?, ?, ?)",
+                    CURRICULUM_TOPICS,
+                )
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS topic_mastery (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     student_id INTEGER NOT NULL,
                     topic_key TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'not_started', -- 'not_started', 'learning', 'mastered'
+                    status TEXT NOT NULL DEFAULT 'not_started',
                     struggle_notes TEXT DEFAULT '',
                     last_reviewed TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (student_id) REFERENCES students(id),
                     UNIQUE (student_id, topic_key)
                 )
             """)
-
-            # 4. Sessions table (Mid-term context)
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS sessions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,14 +106,12 @@ class Storage:
                     FOREIGN KEY (student_id) REFERENCES students(id)
                 )
             """)
-
-            # 5. Messages table (Short-term context and archival)
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     session_id INTEGER NOT NULL,
                     student_id INTEGER NOT NULL,
-                    role TEXT NOT NULL, -- 'user', 'assistant', 'system'
+                    role TEXT NOT NULL,
                     content TEXT NOT NULL,
                     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (session_id) REFERENCES sessions(id),
@@ -131,184 +120,158 @@ class Storage:
             """)
             conn.commit()
 
-    # --- Student Operations (Long-Term) ---
     def get_or_create_student(self, name: str, year_level: str = "Year 1") -> Dict[str, Any]:
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Student name cannot be empty.")
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT * FROM students WHERE LOWER(name) = LOWER(?)", (name.strip(),))
+            cursor.execute("SELECT * FROM students WHERE LOWER(name) = LOWER(?)", (clean_name,))
             row = cursor.fetchone()
             if row:
                 return dict(row)
-
-            cursor.execute("""
-                INSERT INTO students (name, year_level)
-                VALUES (?, ?)
-            """, (name.strip(), year_level))
+            cursor.execute("INSERT INTO students (name, year_level) VALUES (?, ?)", (clean_name, year_level))
             student_id = cursor.lastrowid
-
-            # Initialize mastery rows for all topics
-            cursor.execute("SELECT topic_key FROM curriculum_topics ORDER BY sequence_order ASC")
-            topics = cursor.fetchall()
-            mastery_entries = [(student_id, t["topic_key"], "not_started", "") for t in topics]
-            cursor.executemany("""
-                INSERT INTO topic_mastery (student_id, topic_key, status, struggle_notes)
-                VALUES (?, ?, ?, ?)
-            """, mastery_entries)
-
+            topics = cursor.execute("SELECT topic_key FROM curriculum_topics ORDER BY sequence_order").fetchall()
+            cursor.executemany(
+                "INSERT INTO topic_mastery (student_id, topic_key, status, struggle_notes) VALUES (?, ?, 'not_started', '')",
+                [(student_id, topic["topic_key"]) for topic in topics],
+            )
             conn.commit()
-            cursor.execute("SELECT * FROM students WHERE id = ?", (student_id,))
-            return dict(cursor.fetchone())
+            return dict(cursor.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone())
 
-    def update_student_notes(self, student_id: int, general_notes: Optional[str] = None, interests: Optional[str] = None):
+    def get_student(self, student_id: int) -> Optional[Dict[str, Any]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            if general_notes is not None:
-                cursor.execute("UPDATE students SET general_notes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (general_notes, student_id))
-            if interests is not None:
-                cursor.execute("UPDATE students SET interests = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (interests, student_id))
+            row = conn.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
+            return dict(row) if row else None
+
+    def update_student_notes(self, student_id: int, general_notes: Optional[str] = None,
+                             interests: Optional[str] = None,
+                             teaching_preferences: Optional[str] = None):
+        fields, values = [], []
+        for column, value in (
+            ("general_notes", general_notes),
+            ("interests", interests),
+            ("teaching_preferences", teaching_preferences),
+        ):
+            if value is not None:
+                fields.append(f"{column} = ?")
+                values.append(value)
+        if not fields:
+            return
+        fields.append("updated_at = CURRENT_TIMESTAMP")
+        values.append(student_id)
+        with self._get_connection() as conn:
+            conn.execute(f"UPDATE students SET {', '.join(fields)} WHERE id = ?", values)
             conn.commit()
 
     def get_topic_mastery(self, student_id: int) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT tm.topic_key, tm.status, tm.struggle_notes, tm.last_reviewed, ct.description, ct.sequence_order
+            rows = conn.execute("""
+                SELECT tm.topic_key, tm.status, tm.struggle_notes, tm.last_reviewed,
+                       ct.description, ct.sequence_order
                 FROM topic_mastery tm
                 JOIN curriculum_topics ct ON tm.topic_key = ct.topic_key
                 WHERE tm.student_id = ?
-                ORDER BY ct.sequence_order ASC
-            """, (student_id,))
-            return [dict(r) for r in cursor.fetchall()]
+                ORDER BY ct.sequence_order
+            """, (student_id,)).fetchall()
+            return [dict(row) for row in rows]
 
-    def update_topic_mastery(self, student_id: int, topic_key: str, status: str, struggle_notes: Optional[str] = None):
+    def update_topic_mastery(self, student_id: int, topic_key: str, status: str,
+                             struggle_notes: Optional[str] = None):
+        if status not in {"not_started", "learning", "mastered"}:
+            raise ValueError("Invalid mastery status.")
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            if struggle_notes is not None:
-                cursor.execute("""
-                    UPDATE topic_mastery
-                    SET status = ?, struggle_notes = ?, last_reviewed = CURRENT_TIMESTAMP
-                    WHERE student_id = ? AND topic_key = ?
-                """, (status, struggle_notes, student_id, topic_key))
-            else:
-                cursor.execute("""
-                    UPDATE topic_mastery
-                    SET status = ?, last_reviewed = CURRENT_TIMESTAMP
+            if struggle_notes is None:
+                conn.execute("""
+                    UPDATE topic_mastery SET status = ?, last_reviewed = CURRENT_TIMESTAMP
                     WHERE student_id = ? AND topic_key = ?
                 """, (status, student_id, topic_key))
+            else:
+                conn.execute("""
+                    UPDATE topic_mastery SET status = ?, struggle_notes = ?, last_reviewed = CURRENT_TIMESTAMP
+                    WHERE student_id = ? AND topic_key = ?
+                """, (status, struggle_notes, student_id, topic_key))
             conn.commit()
 
-    # --- Session Operations (Mid-Term) ---
     def start_session(self, student_id: int, active_topic: str = "variables") -> int:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            # If student has a current learning topic, default to it
-            cursor.execute("""
+            row = conn.execute("""
                 SELECT topic_key FROM topic_mastery
                 WHERE student_id = ? AND status = 'learning'
-                ORDER BY id ASC LIMIT 1
-            """, (student_id,))
-            current_topic_row = cursor.fetchone()
-            if current_topic_row:
-                active_topic = current_topic_row["topic_key"]
-
-            cursor.execute("""
-                INSERT INTO sessions (student_id, active_topic)
-                VALUES (?, ?)
-            """, (student_id, active_topic))
+                ORDER BY id LIMIT 1
+            """, (student_id,)).fetchone()
+            if row:
+                active_topic = row["topic_key"]
+            cursor = conn.execute(
+                "INSERT INTO sessions (student_id, active_topic) VALUES (?, ?)",
+                (student_id, active_topic),
+            )
             conn.commit()
             return cursor.lastrowid
 
     def get_session(self, session_id: int) -> Optional[Dict[str, Any]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
-            row = cursor.fetchone()
+            row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
             return dict(row) if row else None
 
-    def update_session(self, session_id: int, active_topic: Optional[str] = None, active_problem: Optional[str] = None, summary: Optional[str] = None):
-        with self._get_connection() as conn:
-            cursor = conn.cursor()
-            fields = []
-            values = []
-            if active_topic is not None:
-                fields.append("active_topic = ?")
-                values.append(active_topic)
-            if active_problem is not None:
-                fields.append("active_problem = ?")
-                values.append(active_problem)
-            if summary is not None:
-                fields.append("session_summary = ?")
-                values.append(summary)
-
-            if fields:
-                values.append(session_id)
-                query = f"UPDATE sessions SET {', '.join(fields)} WHERE id = ?"
-                cursor.execute(query, tuple(values))
+    def update_session(self, session_id: int, active_topic: Optional[str] = None,
+                       active_problem: Optional[str] = None, summary: Optional[str] = None):
+        fields, values = [], []
+        for column, value in (("active_topic", active_topic), ("active_problem", active_problem),
+                              ("session_summary", summary)):
+            if value is not None:
+                fields.append(f"{column} = ?")
+                values.append(value)
+        if fields:
+            values.append(session_id)
+            with self._get_connection() as conn:
+                conn.execute(f"UPDATE sessions SET {', '.join(fields)} WHERE id = ?", values)
                 conn.commit()
 
     def end_session(self, session_id: int, summary: Optional[str] = None):
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            if summary:
-                cursor.execute("""
-                    UPDATE sessions
-                    SET ended_at = CURRENT_TIMESTAMP, session_summary = ?
-                    WHERE id = ?
-                """, (summary, session_id))
-            else:
-                cursor.execute("""
-                    UPDATE sessions
-                    SET ended_at = CURRENT_TIMESTAMP
-                    WHERE id = ?
-                """, (session_id,))
+            conn.execute("""
+                UPDATE sessions SET ended_at = CURRENT_TIMESTAMP,
+                session_summary = COALESCE(?, session_summary) WHERE id = ?
+            """, (summary, session_id))
             conn.commit()
 
-    # --- Message Operations (Short-Term) ---
     def save_message(self, session_id: int, student_id: int, role: str, content: str):
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO messages (session_id, student_id, role, content)
-                VALUES (?, ?, ?, ?)
-            """, (session_id, student_id, role, content))
+            conn.execute(
+                "INSERT INTO messages (session_id, student_id, role, content) VALUES (?, ?, ?, ?)",
+                (session_id, student_id, role, content),
+            )
             conn.commit()
 
     def get_recent_messages(self, session_id: int, limit: int = 6) -> List[Dict[str, str]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
+            rows = conn.execute("""
                 SELECT role, content FROM (
-                    SELECT id, role, content
-                    FROM messages
-                    WHERE session_id = ?
-                    ORDER BY id DESC
-                    LIMIT ?
+                    SELECT id, role, content FROM messages
+                    WHERE session_id = ? ORDER BY id DESC LIMIT ?
                 ) ORDER BY id ASC
-            """, (session_id, limit))
-            return [{"role": r["role"], "content": r["content"]} for r in cursor.fetchall()]
+            """, (session_id, limit)).fetchall()
+            return [{"role": row["role"], "content": row["content"]} for row in rows]
 
     def get_student_sessions(self, student_id: int) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT s.id, s.active_topic, s.active_problem, s.session_summary, s.started_at,
-                       COUNT(m.id) as message_count,
-                       (SELECT content FROM messages WHERE session_id = s.id AND role = 'user' ORDER BY id ASC LIMIT 1) as first_user_message
-                FROM sessions s
-                LEFT JOIN messages m ON s.id = m.session_id
+            rows = conn.execute("""
+                SELECT s.id, s.active_topic, s.active_problem, s.session_summary,
+                       s.started_at, s.ended_at, COUNT(m.id) AS message_count,
+                       (SELECT content FROM messages WHERE session_id = s.id AND role = 'user'
+                        ORDER BY id LIMIT 1) AS first_user_message
+                FROM sessions s LEFT JOIN messages m ON s.id = m.session_id
                 WHERE s.student_id = ?
-                GROUP BY s.id
-                ORDER BY s.id DESC
-            """, (student_id,))
-            return [dict(r) for r in cursor.fetchall()]
+                GROUP BY s.id ORDER BY s.id DESC
+            """, (student_id,)).fetchall()
+            return [dict(row) for row in rows]
 
     def get_all_session_messages(self, session_id: int) -> List[Dict[str, Any]]:
         with self._get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT id, role, content, timestamp
-                FROM messages
-                WHERE session_id = ?
-                ORDER BY id ASC
-            """, (session_id,))
-            return [dict(r) for r in cursor.fetchall()]
+            rows = conn.execute("""
+                SELECT id, role, content, timestamp FROM messages
+                WHERE session_id = ? ORDER BY id
+            """, (session_id,)).fetchall()
+            return [dict(row) for row in rows]
