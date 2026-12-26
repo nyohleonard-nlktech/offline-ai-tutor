@@ -126,7 +126,7 @@ flowchart TD
 | Frontend | HTML, CSS, JavaScript |
 | Persistence | SQLite |
 | PDF text extraction | pypdf |
-| PDF study-guide export | ReportLab |
+| PDF study-guide export | ReportLab |\n| Offline speech recognition | faster-whisper (local model) |\n| Offline speech output | Piper TTS (local voice models) |
 | Retrieval | Local keyword-based chunk search |
 
 ### Project structure
@@ -211,6 +211,39 @@ The original CLI remains available:
 ```bash
 python cli.py
 ```
+
+
+## 🎙️ Offline voice mode
+
+Nyoh supports local speech-to-text and text-to-speech. The browser records audio, but transcription and speech generation happen on the local Flask server. Recordings are processed in temporary files and deleted after transcription. No audio is sent to a cloud speech service.
+
+### Install the optional speech engines
+
+```bash
+pip install faster-whisper piper-tts
+```
+
+Download a **CTranslate2 faster-whisper model** (for example, the multilingual `base` model) and place the complete model directory at `models/whisper-base/`. The model must be available locally; Nyoh does not download models automatically. You can override this with `NYOH_WHISPER_MODEL_PATH`.
+
+Install Piper TTS and download two compatible Piper voice pairs. Each voice needs both its `.onnx` model and matching `.onnx.json` configuration. Configure the paths before starting Nyoh:
+
+**Windows PowerShell**
+```powershell
+$env:NYOH_PIPER_MALE_MODEL="models/voices/en_US-ryan-medium.onnx"
+$env:NYOH_PIPER_FEMALE_MODEL="models/voices/en_US-amy-medium.onnx"
+python app.py
+```
+
+**Linux / macOS**
+```bash
+export NYOH_PIPER_MALE_MODEL="models/voices/en_US-ryan-medium.onnx"
+export NYOH_PIPER_FEMALE_MODEL="models/voices/en_US-amy-medium.onnx"
+python app.py
+```
+
+If the `piper` executable is not on PATH, set `NYOH_PIPER_EXECUTABLE` to its full path. Nyoh's Preferences page shows which voice models are available. Browser microphone access requires localhost or HTTPS and user permission. Speech input is inserted into the composer for review; it is never submitted automatically. The speaker control on each Nyoh response plays it using the selected voice. Automatic reading is optional.
+
+**Performance note:** Whisper transcription and Piper synthesis use local CPU resources. Start with the small Whisper `base` model on a 16 GB laptop; close other heavy applications if Qwen is generating at the same time. Voice output is generated only when requested (or when automatic reading is enabled).
 
 ## 🔒 Privacy and offline operation
 
