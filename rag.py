@@ -27,6 +27,10 @@ def extract_pdf_text(path: str) -> str:
     except Exception:
         return ""
 
+def extract_streams_text(pdf_path: str) -> str:
+    """Backward-compatible name used by the original PDF extraction smoke test."""
+    return extract_pdf_text(pdf_path)
+
 def chunk_text(text: str, source_doc: str, chunk_size: int = 1200, overlap: int = 150) -> List[Dict[str, Any]]:
     cleaned = re.sub(r"\s+", " ", text).strip()
     words = cleaned.split()
