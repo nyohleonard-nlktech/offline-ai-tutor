@@ -220,7 +220,7 @@ def summarize_pdf(doc_id):
     try:
         prompt=("Create a useful study guide from this source. Include: an executive overview, key concepts, "
           "important definitions, step-by-step explanations where appropriate, and 5 revision questions with answers. "
-          "Do not invent facts absent from the source.\\n\\nSOURCE:\\n"+content[:12000])
+          "Do not invent facts absent from the source.\n\nSOURCE:\n"+content[:12000])
         summary=get_tutor().generate_text(prompt,max_tokens=1000)
         return jsonify({"title":doc["title"],"summary":summary})
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
