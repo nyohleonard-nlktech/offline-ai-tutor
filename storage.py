@@ -140,6 +140,12 @@ class Storage:
             conn.commit()
             return dict(cursor.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone())
 
+    def get_default_student(self) -> Optional[Dict[str, Any]]:
+        """Return the most recently updated local learner profile, if one exists."""
+        with self._get_connection() as conn:
+            row = conn.execute("SELECT * FROM students ORDER BY updated_at DESC, id DESC LIMIT 1").fetchone()
+            return dict(row) if row else None
+
     def get_student(self, student_id: int) -> Optional[Dict[str, Any]]:
         with self._get_connection() as conn:
             row = conn.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
