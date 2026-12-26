@@ -7,7 +7,7 @@ import unittest
 import tempfile
 import shutil
 from storage import Storage, CURRICULUM_TOPICS
-from memory import MemoryManager
+from memory import MemoryManager, BASE_SYSTEM_PROMPT
 
 class TestTutorMemory(unittest.TestCase):
     def setUp(self):
@@ -94,7 +94,7 @@ class TestTutorMemory(unittest.TestCase):
         # First message should be system with profile and session cards
         self.assertEqual(assembled[0]["role"], "system")
         self.assertIn("Alex (Year 1)", assembled[0]["content"])
-        self.assertIn("loops", assembled[0]["content"])
+        self.assertIn("loops", assembled[0]["content"])\n        self.assertIn("distinguished senior professor", assembled[0]["content"])\n        self.assertIn("sensors", assembled[0]["content"])\n        self.assertIn("neural networks", assembled[0]["content"])\n        self.assertIn("first-principles reasoning", assembled[0]["content"])\n        self.assertGreater(len(BASE_SYSTEM_PROMPT), 7000)
 
         # History messages preserved
         self.assertEqual(assembled[1]["role"], "user")
