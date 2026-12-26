@@ -252,7 +252,7 @@ If the `piper` executable is not on PATH, set `NYOH_PIPER_EXECUTABLE` to its ful
 
 Nyoh creates a neutral local profile named `Learner` automatically when the database is first opened. A display name is optional and can be added later in **Profile & settings**. Existing SQLite profiles and learning history are preserved during database migrations. The structured profile can store field of study, education level, learning goals, interests, preferred language, explanation depth and teaching preferences. Preferred language and explanation depth are injected into Nyoh's local tutoring prompt. Only fill in what you want to share.
 
-The interface includes a ChatGPT-inspired chat workspace, searchable conversation history, chat deletion, a PDF attachment control beside the message composer, a local study library, topic progress controls, specialist modes, dark mode and voice settings. The interface is designed to resemble familiar AI chat applications; it is not an exact copy of ChatGPT's proprietary interface.
+The interface includes a ChatGPT-inspired chat workspace, searchable conversation history, chat deletion, a PDF attachment control and a separate Create document action beside the composer. Create supports study guides, notes, exercises with answer keys, complete lessons, reports and revision packs. Describe the required content in a prompt; Nyoh drafts it with the local Qwen model and ReportLab renders a downloadable PDF. Nyoh identity is injected into chat and one-off generation prompts: Nyoh was created by Nyoh Leonard, while the underlying local model is Qwen 2.5 3B Instruct. A model vendor is not the creator of the Nyoh application. The workspace also includes a local study library, topic progress controls, specialist modes, dark mode and voice settings. The interface is designed to resemble familiar AI chat applications; it is not an exact copy of ChatGPT's proprietary interface.
 
 ## 🔒 Privacy and offline operation
 
@@ -282,7 +282,7 @@ The project is an exploration of what private, accessible and personalised AI le
 - [x] Browser-based learning interface
 - [x] Local PDF upload and keyword retrieval
 - [x] Document-grounded chat
-- [x] AI-generated study guides and PDF export
+- [x] AI-generated study guides and PDF export\n- [x] Custom PDF creation studio with prompt-driven document types\n- [x] Persistent creator and underlying-model identity guard
 - [ ] Streaming token-by-token responses
 - [ ] OCR for scanned documents
 - [ ] Optional local embeddings and semantic retrieval

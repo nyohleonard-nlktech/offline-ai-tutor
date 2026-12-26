@@ -8,6 +8,7 @@ from typing import Generator, Dict, Any, Optional
 from llama_cpp import Llama
 from memory import MemoryManager, BASE_SYSTEM_PROMPT
 from storage import Storage
+from identity import NYOH_IDENTITY_GUARD
 
 DEFAULT_MODEL_PATH = os.path.join("models", "qwen2.5-3b-instruct-q4_k_m.gguf")
 
@@ -81,7 +82,7 @@ class LocalTutor:
         """Run a one-off local generation without adding it to a chat history."""
         response = self.llm.create_chat_completion(
             messages=[
-                {"role": "system", "content": BASE_SYSTEM_PROMPT},
+                {"role": "system", "content": NYOH_IDENTITY_GUARD + "\n\n" + BASE_SYSTEM_PROMPT},
                 {"role": "user", "content": prompt},
             ],
             temperature=temperature,

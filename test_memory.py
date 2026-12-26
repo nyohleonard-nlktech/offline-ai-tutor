@@ -114,6 +114,9 @@ class TestTutorMemory(unittest.TestCase):
         self.assertIn("sensors", assembled[0]["content"])
         self.assertIn("neural networks", assembled[0]["content"])
         self.assertIn("first-principles reasoning", assembled[0]["content"])
+        self.assertIn("Nyoh Leonard", assembled[0]["content"])
+        self.assertIn("Qwen 2.5 3B Instruct", assembled[0]["content"])
+        self.assertIn("Do not say Anthropic", assembled[0]["content"])
         self.assertGreater(len(BASE_SYSTEM_PROMPT), 7000)
 
         # History messages preserved

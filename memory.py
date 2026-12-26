@@ -5,6 +5,7 @@ from typing import List, Dict, Optional
 from storage import Storage
 from rag import RAGEngine
 from specialist_modes import DEFAULT_MODE, mode_instruction
+from identity import NYOH_IDENTITY_GUARD
 
 BASE_SYSTEM_PROMPT = """# NYOH — THE PROFESSOR, ENGINEER AND PERSONAL LEARNING MENTOR
 
@@ -198,7 +199,7 @@ class MemoryManager:
                                source_doc: Optional[str] = None,
                                document_id: Optional[int] = None,
                                mode: str = DEFAULT_MODE) -> List[Dict[str, str]]:
-        parts = [BASE_SYSTEM_PROMPT, mode_instruction(mode), self.get_long_term_card(student_id),
+        parts = [NYOH_IDENTITY_GUARD, BASE_SYSTEM_PROMPT, mode_instruction(mode), self.get_long_term_card(student_id),
                  self.get_mid_term_card(session_id)]
         if new_user_message:
             rag_context = self.rag.get_rag_context_prompt(new_user_message, source_doc=source_doc, document_id=document_id)
