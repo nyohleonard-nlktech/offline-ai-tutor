@@ -126,11 +126,9 @@ def update_topic(topic_key):
 
 @app.get("/api/library")
 def list_library():
-    sid=request.args.get("student_id")
+    sid=request.args.get("student_id",type=int)
     if not student_for(sid):return error("Learner profile not found.",404)
-    return jsonify({"documents":rag.list_documents(),"chunks":rag.get_chunk_count()})
-
-@app.post("/api/library/upload")
+    return jsonify({"documents":rag.list_documents(sid),"chunks":rag.get_chunk_count()})
 def upload_pdf():
     s=student_for(request.form.get("student_id"))
     if not s:return error("Learner profile not found.",404)
@@ -145,8 +143,8 @@ def upload_pdf():
         with open(path,"rb") as stream:
             if stream.read(5)!=b"%PDF-":raise ValueError("This file does not appear to be a valid PDF.")
         doc=rag.add_pdf(path,filename,student_id=s["id"])
-        if doc.get("stored_name") != stored and os.path.exists(path): os.remove(path)
-        return jsonify({"document":doc,"documents":rag.list_documents()}),201
+        if doc.get("stored_name") != stored and os.path.exists(path):os.remove(path)
+        return jsonify({"document":doc,"documents":rag.list_documents(s["id"])}),201
     except ValueError as exc:
         if os.path.exists(path):os.remove(path)
         return error(str(exc))
@@ -154,19 +152,15 @@ def upload_pdf():
         if os.path.exists(path):os.remove(path)
         app.logger.exception("PDF upload failed")
         return error("Could not process this PDF. It may be encrypted, damaged, or unsupported.",500)
-
-@app.delete("/api/library/<int:doc_id>")
 def delete_pdf(doc_id):
-    d=request.get_json(silent=True) or {}
-    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
     if not rag.delete_document(doc_id,student_id=s["id"]):return error("Document not found.",404)
-    return jsonify({"deleted":True,"documents":rag.list_documents()})
-
-@app.post("/api/library/<int:doc_id>/summary")
+    return jsonify({"deleted":True,"documents":rag.list_documents(s["id"])})
 def summarize_pdf(doc_id):
-    d=request.get_json(silent=True) or {}
-    if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
-    doc=next((x for x in rag.list_documents() if int(x["id"])==doc_id),None)
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    if not s:return error("Learner profile not found.",404)
+    doc=rag.get_document(doc_id,student_id=s["id"])
     if not doc:return error("Document not found.",404)
     content=document_text(doc)
     if not content:return error("The PDF text could not be read.")
@@ -180,8 +174,6 @@ def summarize_pdf(doc_id):
     except Exception:
         app.logger.exception("PDF summary failed")
         return error("Could not generate the summary. Check the local model.",500)
-
-@app.post("/api/library/<int:doc_id>/export")
 def export_summary(doc_id):
     d=request.get_json(silent=True) or {}
     s=student_for(d.get("student_id"))
