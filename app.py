@@ -59,9 +59,10 @@ def home(): return render_template("index.html")
 def bootstrap():
     name=request.args.get("name","").strip()
     if len(name)>60: return error("Name must be 60 characters or fewer.")
+    # A single-device workspace needs no mandatory name or account.
     student=storage.get_or_create_student(name) if name else storage.get_default_student()
     if student is None:
-        return jsonify({"needs_setup":True,"model_available":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,"model_error":_model_error,"model_path":DEFAULT_MODEL_PATH})
+        student=storage.get_or_create_student("Learner")
     sessions=storage.get_student_sessions(student["id"])
     topics=storage.get_topic_mastery(student["id"])
     counts={s:sum(1 for t in topics if t["status"]==s) for s in ("mastered","learning","not_started")}
@@ -178,8 +179,21 @@ def chat():
 def update_profile():
     d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
     if not s:return error("Learner profile not found.",404)
-    storage.update_student_notes(s["id"],interests=str(d.get("interests",""))[:2000],
-        general_notes=str(d.get("general_notes",""))[:4000],teaching_preferences=str(d.get("teaching_preferences",""))[:4000])
+    name=d.get("name")
+    if name is not None and len(str(name).strip())>60:return error("Name must be 60 characters or fewer.")
+    level=str(d.get("year_level",""))[:80]
+    explanation=str(d.get("explanation_level","balanced"))
+    if explanation not in {"simple","balanced","detailed"}:return error("Choose a valid explanation level.")
+    storage.update_student_notes(s["id"],
+        name=str(name) if name is not None and str(name).strip() else None,
+        year_level=level or None,
+        interests=str(d.get("interests",""))[:2000],
+        general_notes=str(d.get("general_notes",""))[:4000],
+        teaching_preferences=str(d.get("teaching_preferences",""))[:4000],
+        field_of_study=str(d.get("field_of_study",""))[:160],
+        learning_goals=str(d.get("learning_goals",""))[:2000],
+        preferred_language=str(d.get("preferred_language","English"))[:60],
+        explanation_level=explanation)
     return jsonify({"student":storage.get_student(s["id"])})
 
 @app.put("/api/topics/<topic_key>")
