@@ -8,12 +8,14 @@ from memory import MemoryManager
 from tutor import LocalTutor, DEFAULT_MODEL_PATH
 from rag import RAGEngine, extract_pdf_text, UPLOAD_DIR
 from specialist_modes import SPECIALIST_MODES, mode_names
+from voice import VoiceService, VoiceUnavailableError
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024
 storage = Storage()
 memory = MemoryManager(storage=storage)
 rag = RAGEngine(db_path=storage.db_path)
+voice_service = VoiceService()
 _tutor = None
 _tutor_lock = threading.Lock()
 _model_error = None
@@ -278,13 +280,72 @@ def reindex_library():
     if not student_for(d.get("student_id")):return error("Learner profile not found.",404)
     return jsonify({"chunks":rag.index_resources(force=True),"documents":rag.list_documents()})
 
+@app.get("/api/voice/status")
+def voice_status():
+    """Report locally configured speech models without downloading anything."""
+    return jsonify(voice_service.status())
+
+
+@app.post("/api/voice/transcribe")
+def transcribe_voice():
+    """Transcribe a short browser recording with a locally installed Whisper model."""
+    audio = request.files.get("audio")
+    if not audio or not audio.filename:
+        return error("Record some audio before transcribing.")
+    if request.content_length and request.content_length > 25 * 1024 * 1024:
+        return error("Audio recording exceeds the 25 MB limit.", 413)
+    suffix = os.path.splitext(secure_filename(audio.filename))[1].lower()
+    if suffix not in {".webm", ".wav", ".mp3", ".m4a", ".ogg", ".mp4"}:
+        suffix = ".webm"
+    import tempfile
+    path = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="nyoh-voice-", suffix=suffix, delete=False) as tmp:
+            path = tmp.name
+            audio.save(tmp)
+        transcript = voice_service.transcribe(path)
+        if not transcript.strip():
+            return error("No clear speech was detected. Try speaking a little closer to the microphone.")
+        return jsonify({"text": transcript.strip()})
+    except VoiceUnavailableError as exc:
+        return error(str(exc), 503, "VOICE_NOT_CONFIGURED")
+    except Exception:
+        app.logger.exception("Local speech transcription failed")
+        return error("Speech transcription failed. Check the local Whisper model and try again.", 500)
+    finally:
+        if path and os.path.exists(path):
+            os.remove(path)
+
+
+@app.post("/api/voice/speak")
+def speak_response():
+    """Synthesize text locally with the selected Piper voice."""
+    data = request.get_json(silent=True) or {}
+    text = str(data.get("text", "")).strip()
+    voice = str(data.get("voice", "female")).lower()
+    if not text:
+        return error("There is no text to read.")
+    if len(text) > 12000:
+        return error("Text is too long to read aloud.")
+    if voice not in {"male", "female"}:
+        return error("Choose a male or female voice.")
+    try:
+        audio_bytes = voice_service.synthesize(text, voice)
+        return send_file(BytesIO(audio_bytes), mimetype="audio/wav", download_name="nyoh-response.wav")
+    except VoiceUnavailableError as exc:
+        return error(str(exc), 503, "VOICE_NOT_CONFIGURED")
+    except Exception:
+        app.logger.exception("Local speech synthesis failed")
+        return error("Voice playback could not be generated. Check the selected Piper voice model.", 500)
+
+
 @app.get("/api/health")
 def health():
     return jsonify({"status":"ok","model_file_present":os.path.isfile(DEFAULT_MODEL_PATH),"model_loaded":_tutor is not None,
         "model_error":_model_error,"database":storage.db_path,"rag_chunks":rag.get_chunk_count()})
 
 @app.errorhandler(413)
-def too_large(_):return error("PDF exceeds the 30 MB upload limit.",413)
+def too_large(_):return error("Uploaded file exceeds the 30 MB request limit.",413)
 
 if __name__=="__main__":
     app.run(host=os.environ.get("NYOH_HOST","127.0.0.1"),port=int(os.environ.get("NYOH_PORT","5000")),debug=False,threaded=True)
