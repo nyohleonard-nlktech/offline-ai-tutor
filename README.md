@@ -250,7 +250,7 @@ If the `piper` executable is not on PATH, set `NYOH_PIPER_EXECUTABLE` to its ful
 
 ## 🧑‍🎓 Profile and workspace behaviour
 
-Nyoh creates a neutral local profile named `Learner` automatically when the database is first opened. A display name is optional and can be added later in **Profile & settings**. Existing SQLite profiles and learning history are preserved during database migrations. The structured profile can store field of study, education level, learning goals, interests, preferred language, explanation depth and teaching preferences. Only fill in what you want to share.
+Nyoh creates a neutral local profile named `Learner` automatically when the database is first opened. A display name is optional and can be added later in **Profile & settings**. Existing SQLite profiles and learning history are preserved during database migrations. The structured profile can store field of study, education level, learning goals, interests, preferred language, explanation depth and teaching preferences. Preferred language and explanation depth are injected into Nyoh's local tutoring prompt. Only fill in what you want to share.
 
 The interface includes a ChatGPT-inspired chat workspace, searchable conversation history, chat deletion, a PDF attachment control beside the message composer, a local study library, topic progress controls, specialist modes, dark mode and voice settings. The interface is designed to resemble familiar AI chat applications; it is not an exact copy of ChatGPT's proprietary interface.
 
