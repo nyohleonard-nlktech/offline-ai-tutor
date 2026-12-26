@@ -22,4 +22,4 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit and HTTP smoke tests
-        run: python -m unittest test_memory test_pdf_extract test_web_app test_specialist_modes -v
+        run: python -m unittest test_memory test_pdf_extract test_web_app test_specialist_modes test_document_builder -v
