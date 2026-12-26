@@ -4,7 +4,7 @@
   <img src="https://img.shields.io/badge/LOCAL--FIRST-AI%20LEARNING-c5f36b?style=for-the-badge&labelColor=17200f" />
   <h1>Nyoh — Offline AI Learning Studio</h1>
   <p><strong>Your curiosity. Room to grow.</strong></p>
-  <p>A private, personalised AI learning companion that runs on your own computer — with local chat, learner memory, a searchable PDF study library, and downloadable study guides.</p>
+  <p>A private, personalised AI learning companion that runs on your own computer — with local chat, learner memory, a searchable PDF study library, and a prompt-driven document studio that creates downloadable PDFs.</p>
   <p>
     <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" />
     <img src="https://img.shields.io/badge/LLM-Qwen%202.5%203B-8A63D2?style=flat-square" />
@@ -59,8 +59,14 @@ The ambition is simple: make high-quality, adaptive learning more accessible —
 - Extract text on-device.
 - Split content into searchable passages.
 - Ask questions using a selected document as context.
-- Generate a structured study guide.
-- Download the study guide as a PDF.
+- Generate a structured study guide from your materials.
+
+### ✍️ Create Studio — make your own documents
+- Open **Create** separately from the PDF attachment button.
+- Choose a study guide, study notes, exercises with an answer key, complete lesson, academic/technical report, or exam revision pack.
+- Give the document a title and describe the exact content, level, examples and sections you want.
+- Nyoh drafts the content with the local model and renders a real downloadable PDF on your computer.
+- The PDF export uses ReportLab; no cloud AI API is required.
 
 </td>
 <td width="50%" valign="top">
@@ -247,6 +253,10 @@ If the `piper` executable is not on PATH, set `NYOH_PIPER_EXECUTABLE` to its ful
 
 **Performance note:** Whisper transcription and Piper synthesis use local CPU resources. Start with the small Whisper `base` model on a 16 GB laptop; close other heavy applications if Qwen is generating at the same time. Voice output is generated only when requested (or when automatic reading is enabled).
 
+
+## 🪪 Nyoh's identity
+
+Nyoh is the learning companion application created and developed by **Nyoh Leonard** as an NLK TECH project. The current local installation uses **Qwen 2.5 3B Instruct** through llama.cpp. The underlying language model and its model provider are separate from the creator of the Nyoh application.
 
 ## 🧑‍🎓 Profile and workspace behaviour
 
