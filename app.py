@@ -82,6 +82,16 @@ def get_session(sid):
     if not s:return error("Conversation not found.",404)
     return jsonify({"session":s,"messages":storage.get_all_session_messages(sid)})
 
+@app.put("/api/sessions/<int:sid>/mode")
+def update_session_mode(sid):
+    d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
+    mode=str(d.get("mode",""))
+    if not s or not owned_session(sid,s["id"]):return error("Conversation not found.",404)
+    if mode not in SPECIALIST_MODES:return error("Unknown specialist mode.")
+    storage.update_session(sid,specialist_mode=mode)
+    return jsonify({"session":storage.get_session(sid),"mode":mode})
+
+
 @app.delete("/api/sessions/<int:sid>")
 def delete_session(sid):
     d=request.get_json(silent=True) or {}; s=student_for(d.get("student_id"))
@@ -154,6 +164,7 @@ def chat():
         except (TypeError,ValueError):return error("Invalid selected document.")
         if not any(int(x["id"])==doc_id for x in rag.list_documents()):return error("Selected document not found.",404)
     try:
+        storage.update_session(int(sid),specialist_mode=mode)
         reply=get_tutor().chat(s["id"],int(sid),msg,document_id=doc_id,mode=mode)
         return jsonify({"reply":reply,"mode":mode,"session":storage.get_session(int(sid))})
     except FileNotFoundError as exc:return error(str(exc),503,"MODEL_MISSING")
