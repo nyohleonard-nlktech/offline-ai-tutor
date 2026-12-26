@@ -111,6 +111,18 @@ class WebAppTests(unittest.TestCase):
         })
         self.assertEqual(empty.status_code, 400)
 
+    def test_chat_rejects_unknown_specialist_mode(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        response = self.client.post("/api/chat", json={"student_id": self.student["id"], "session_id": sid, "message": "Explain", "mode": "made_up"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Unknown specialist mode", response.get_json()["error"])
+
+    def test_chat_accepts_known_specialist_mode(self):
+        sid = self.client.post("/api/sessions", json={"student_id": self.student["id"]}).get_json()["session_id"]
+        response = self.client.post("/api/chat", json={"student_id": self.student["id"], "session_id": sid, "message": "Explain", "mode": "hardware_engineer"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["mode"], "hardware_engineer")
+
 
 if __name__ == "__main__":
     unittest.main()
